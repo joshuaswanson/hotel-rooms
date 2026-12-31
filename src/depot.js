@@ -1,0 +1,88 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { ROOMS } from './layout.js';
+import { LightmapLoader } from './lightmap.js';
+import { addressOf } from './whereabouts.js';
+
+const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const lightmaps = new LightmapLoader();
+const pictures = (imageOrientation) => new THREE.ImageBitmapLoader().setOptions({ imageOrientation, premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+const turned = pictures('flipY'), upright = pictures('from-image');
+const shared = new Map(), scenes = new Map();
+
+async function fetched(path) {
+  const response = await fetch(addressOf(path));
+  if (!response.ok) throw new Error(`${path}: ${response.status}`);
+  return response.json();
+}
+
+/** A server that squeezes a file in transit gives its squeezed size as the total. */
+const download = (name, report) =>
+  gltf.loadAsync(addressOf(`/world/${name}.glb`), ({ loaded, total }) => total && report(Math.min(1, loaded / total)));
+
+/** Each kind of file is a function that starts its download and may report how far along it is. */
+export const model = (name) => (report) =>
+  download(name, report).then(({ scene }) => scene);
+
+/** A model that moves: its scene together with its animations. */
+export const rig = (name) => (report) =>
+  download(name, report).then(({ scene, animations }) => ({ scene, animations }));
+
+/** For models that more than one room borrows from. */
+export const sharedModel = (name) => (report) => {
+  if (!shared.has(name)) shared.set(name, model(name)(report).then((scene) => (scenes.set(name, scene), scene)).catch((error) => (shared.delete(name), Promise.reject(error))));
+  return shared.get(name);
+};
+
+export const sharedScenes = () => [...scenes];
+export const unshare = (name) => (shared.delete(name), scenes.delete(name));
+
+export const lightmap = (name) => () => lightmaps.load(addressOf(`/world/${name}.exr`));
+export const json = (path) => () => fetched(path);
+
+export const binary = (path) => async () => {
+  const response = await fetch(addressOf(path));
+  if (!response.ok) throw new Error(`${path}: ${response.status}`);
+  return response.arrayBuffer();
+};
+
+/** Recordings from one folder, by name. */
+export const recordings = (folder, names) => async () => Object.fromEntries(await Promise.all(names.map(async (name) => [name, await binary(`/${folder}/${name}.mp3`)()])));
+
+export const image = (path, { srgb = false, repeat = false, topFirst = false } = {}) => async () => {
+  const texture = new THREE.Texture(await (topFirst ? upright : turned).loadAsync(addressOf(path)));
+  texture.flipY = false;
+  texture.needsUpdate = true;
+  if (srgb) texture.colorSpace = THREE.SRGBColorSpace;
+  if (repeat) texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.anisotropy = 8;
+  return texture;
+};
+
+export const colliders = (name, room = null) => async () => {
+  const shift = ROOMS[room]?.shift ?? 0;
+  const boxes = await fetched(`/world/${name}.colliders.json`);
+  return boxes.map(([x0, y0, x1, y1, level = null]) => ({ room, level, minX: x0, maxX: x1, minZ: shift - y1, maxZ: shift - y0 }));
+};
+
+/** Fetches everything on a list at once and returns it under the same names. */
+export async function gather(list, onProgress) {
+  const names = Object.keys(list);
+  const done = new Map(names.map((name) => [name, 0]));
+  let failed = false;
+  const report = (name, share) => {
+    if (failed) return;
+    done.set(name, share);
+    onProgress([...done.values()].reduce((sum, value) => sum + value, 0) / names.length);
+  };
+  const values = await Promise.all(names.map(async (name) => {
+    const value = await list[name]((share) => report(name, share));
+    report(name, 1);
+    return value;
+  })).catch((error) => {
+    failed = true;
+    throw error;
+  });
+  return Object.fromEntries(names.map((name, index) => [name, values[index]]));
+}
