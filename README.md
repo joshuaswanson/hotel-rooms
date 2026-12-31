@@ -22,7 +22,6 @@ uv run pipeline/pack_jungle.py    # after: blender -b --python pipeline/jungle.p
 uv run --no-project --with openexr,numpy,pillow pipeline/pack_kitchen.py    # after: kitchen_view.py and cat_view.py in Blender
 uv run --no-project --with opencv-python-headless,numpy pipeline/pack_lagoon.py    # skies for the beach
 uv run pipeline/make_ryokan_textures.py
-uv run --no-project --with opencv-python-headless,numpy,pillow pipeline/make_moths.py
 blender -b --python pipeline/sprays.py && uv run pipeline/pack_sprays.py
 uv run pipeline/make_grove.py
 blender -b --python pipeline/hilltrees.py && uv run pipeline/make_fuji.py && uv run pipeline/pack_ryokan.py    # before: build.sh ryokan garden
@@ -34,6 +33,7 @@ uv run --no-project --with numpy,pillow,scipy pipeline/make_hall_textures.py && 
 uv run pipeline/make_jungfrau.py sky land panorama && blender -b --python pipeline/herd_view.py && uv run --no-project --with numpy,pillow,scipy pipeline/make_chalet_textures.py && blender -b --python pipeline/alpflowers.py    # before: build.sh alp chalet herd
 uv run --no-project --with numpy,pillow,scipy pipeline/make_bunker_textures.py    # before: build.sh bunker wasteland
 blender -b --python pipeline/ropeway_trees.py && uv run pipeline/pack_conifers.py && uv run pipeline/make_ropeway.py land sky ground && uv run --no-project --with numpy,pillow,scipy,opencv-python-headless pipeline/make_cablecar_textures.py    # before: build.sh cablecar gondola
+uv run --no-project --with numpy,pillow,scipy pipeline/make_bath_textures.py    # before: build.sh station
 uv run --no-project --with numpy,pillow,Hershey-Fonts pipeline/make_disco_textures.py    # before: build.sh disco
 uv run --no-project --with torch,numpy,pillow pipeline/make_clouds.py && node pipeline/paint_horizon.mjs && uv run --no-project --with numpy,pillow,scipy pipeline/make_heaven_textures.py    # before: build.sh heaven
 uv run --no-project --with numpy,pillow pipeline/make_lair_textures.py    # before: build.sh lair

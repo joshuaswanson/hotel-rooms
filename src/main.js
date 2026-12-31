@@ -8,15 +8,17 @@ import { Elevator } from './elevator.js';
 import { solidFor } from './hideout.js';
 import { Interior } from './interior.js';
 import { CAR, CORRIDOR, LOBBY, ROOMS, STILL, WALL_BACK, doorsOf, insideRoom, meeting, settled, unsettled } from './layout.js';
+import { HANDHELD } from './handheld.js';
 import { Player } from './player.js';
 import { litByLightmap, openRoom } from './rooms.js';
 import { vacate } from './vacate.js';
 import { enter, openBy } from './splash.js';
 import { FIRE_DOORS, STAIRWELL, Stairwell } from './stairs.js';
 import { Threshold } from './threshold.js';
+import { Touch } from './touch.js';
 
 const FOV = 68;
-const MAX_PIXELS = 3.4e6;
+const MAX_PIXELS = HANDHELD ? 1.5e6 : 3.4e6;
 
 const canvas = document.querySelector('#view');
 const reticle = document.querySelector('#reticle');
@@ -32,7 +34,7 @@ scene.background = new THREE.Color(0);
 const camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 16000);
 
 function composeEffects() {
-  const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 4 });
+  const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: HANDHELD ? 2 : 4 });
   const grain = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false });
   grain.blendMode.opacity.value = 0.045;
   composer.addPass(new RenderPass(scene, camera));
@@ -84,11 +86,11 @@ async function start() {
     doorwayArc.style.transition = share ? '' : 'none';
     doorwayArc.style.strokeDashoffset = 1 - share;
   };
-  /** Every room there is would not fit on the graphics card, so only the last one visited stays while the next is made up. */
+  /** Every room there is would not fit on the graphics card, so only the last one visited stays while the next is made up, and on a phone not even that. */
   const clearOut = (next) => {
     for (const room of Object.values(rooms)) {
       const { name } = room, door = doorTo(name);
-      if (name === next || name === current || name === place || door.openness > 0) continue;
+      if (name === next || (name === current && !HANDHELD) || name === place || door.openness > 0) continue;
       door.strip();
       delete rooms[name];
       const gone = new Set(room.solids);
@@ -264,8 +266,7 @@ async function start() {
   const still = { x: 0, z: 0, hold: 0 };
   player.current = (position, delta) => (stairs.inside ? null : rooms[place]?.world.current?.(position, delta)) ?? still;
   const solids = [...boxes, elevator.collider, ...FIRE_DOORS];
-  addEventListener('pointerdown', () => audio.start(), { capture: true });
-  addEventListener('keydown', () => audio.start(), { capture: true });
+  for (const kind of ['pointerdown', 'pointerup', 'keydown']) addEventListener(kind, () => audio.start(), { capture: true });
 
   let quality = 1;
   const fit = (world) => world.resize?.(innerHeight * renderer.getPixelRatio(), camera.fov);
@@ -304,6 +305,23 @@ async function start() {
 
   /** A room that reaches round behind its door has walls where the corridor runs. */
   const inTheHall = (box) => Boolean(rooms[box.room]?.world.doorway) && Math.abs(box.minX + box.maxX) / 2 < WALL_BACK - 0.05;
+
+  /** The door, button or other thing to be used that is in the middle of `eye`'s view. */
+  const lookedAt = (eye) => {
+    if (stairs.inside) return stairs.aimed(eye);
+    const hotel = rooms[place]?.world.abroad ? null : elevator.aimed(eye) ?? (place === 'corridor' ? stairs.aimed(eye) : null) ?? storeys[elevator.level].doors?.aimed(eye, place);
+    return hotel ?? rooms[place]?.world.partitions?.find((inner) => inner.aimed(eye)) ?? null;
+  };
+  document.body.classList.toggle('touch', HANDHELD);
+  new Touch({
+    canvas, player, pad: document.querySelector('#pad'),
+    onTap(x, y) {
+      const eye = camera.clone();
+      eye.lookAt(new THREE.Vector3((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight, 0.5).unproject(camera));
+      eye.updateMatrixWorld();
+      (lookedAt(eye) ?? aimed)?.use();
+    },
+  });
 
   const tick = (time, delta) => {
     player.update(delta);
@@ -352,10 +370,9 @@ async function start() {
       audio.evening = villa.world.evening;
     }
     if (hideout?.root.visible) hideout.world.shade(renderer, scene, camera);
-    const outside = abroad ? null : elevator.aimed(camera) ?? (place === 'corridor' ? stairs.aimed(camera) : null) ?? here?.aimed(camera, place);
-    aimed = stairs.inside ? stairs.aimed(camera) : outside ?? rooms[place]?.world.partitions?.find((inner) => inner.aimed(camera)) ?? null;
+    aimed = lookedAt(camera);
     reticle.classList.toggle('hot', Boolean(aimed));
-    reticle.classList.toggle('on', (player.locked || Boolean(aimed)) && !rooms[place]?.world.playing);
+    reticle.classList.toggle('on', (player.locked || document.body.classList.contains('touch') || Boolean(aimed)) && !rooms[place]?.world.playing);
     canvas.style.cursor = player.locked ? 'none' : 'pointer';
     audio.humming = elevator.humming;
     audio.exposed = place === 'lighthouse' ? rooms.lighthouse.world.exposed : 0;

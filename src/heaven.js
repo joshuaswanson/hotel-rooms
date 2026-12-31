@@ -276,14 +276,14 @@ export class Heaven {
       else if (here === null && u > -0.3) this.begin(this.wings.worn ? 'fly' : 'fall', camera, player);
     }
     const held = (...codes) => (codes.some((code) => keys.has(code)) ? 1 : 0);
-    const ahead = held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown'), aside = held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft');
+    const [aside, ahead] = player.heading();
     this.push = this.state === 'swing' ? ahead : 0;
     if (this.state === 'walk') return void (this.bank = this.effort = 0);
     player.velocity.set(0, 0);
     if (this.state === 'swing') this.sit(camera, player, delta);
     if (this.state === 'fall') this.sink(camera, player, delta);
     if (this.state === 'wake') this.rouse(camera, player);
-    if (this.state === 'fly') this.soar(camera, player, delta, time, ahead, aside, held('Space'), held('ShiftLeft', 'ShiftRight'));
+    if (this.state === 'fly') this.soar(camera, player, delta, time, ahead, aside, held('Space'), player.hurrying ? 1 : 0);
     player.position.set(eye.x, 0, eye.z);
   }
 

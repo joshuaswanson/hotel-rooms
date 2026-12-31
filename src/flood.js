@@ -318,8 +318,6 @@ export class Flood {
     this.weed = Array.from({ length: 11 }, () => ({ x: 0, y: 0, z: 0, yaw: Math.random() * 6.3, size: 0.75 + Math.random() * 0.7, afloat: false }));
     this.wrack = wrack(this.weed.length);
     this.puff = steam(at(STOVE.u - 0.12, STOVE.v - 0.06, 0.45), 0.62, new THREE.Color(0.30, 0.24, 0.19));
-    this.puff.material.uniforms.uFade = { value: 0 };
-    this.puff.material.fragmentShader = this.puff.material.fragmentShader.replace('uniform vec3 uTint;', 'uniform vec3 uTint; uniform float uFade;').replace('wisp * 0.34', 'wisp * uFade');
     this.puff.visible = false;
     this.meshes = [this.surface, this.spray.mesh, this.wrack, this.puff];
     this.prepareShade();
@@ -523,7 +521,7 @@ const ahead = 0.35 + 0.75 * leading, vx_ = vx * ahead + Math.random() - 0.5, vz_
     this.surface.visible = !this.pool.idle;
     puff.visible = this.quenched && steaming < 24;
     puff.material.uniforms.uTime.value = time * 2.2;
-    puff.material.uniforms.uFade.value = smoothstep(steaming, 0, 0.4) * (0.75 * Math.exp(-steaming / 4) + 0.22 * (1 - smoothstep(steaming, 10, 24)));
+    puff.material.uniforms.uFade.value = smoothstep(steaming, 0, 0.4) * (2.2 * Math.exp(-steaming / 4) + 0.65 * (1 - smoothstep(steaming, 10, 24)));
   }
 
   paint() {

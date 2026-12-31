@@ -416,7 +416,7 @@ export function steam(where = CUP, size = 1, tint = new THREE.Color(1.1, 1.02, 0
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    uniforms: { uTime: { value: 0 }, uTint: { value: tint } },
+    uniforms: { uTime: { value: 0 }, uTint: { value: tint }, uFade: { value: 1 } },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
       void main() {
@@ -426,7 +426,7 @@ export function steam(where = CUP, size = 1, tint = new THREE.Color(1.1, 1.02, 0
         gl_Position = projectionMatrix * viewMatrix * vec4(base + side * position.x + vec3(0.0, position.y, 0.0), 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      varying vec2 vUv; uniform float uTime; uniform vec3 uTint;
+      varying vec2 vUv; uniform float uTime, uFade; uniform vec3 uTint;
       ${NOISE}
       void main() {
         float up = vUv.y;
@@ -434,7 +434,7 @@ export function steam(where = CUP, size = 1, tint = new THREE.Color(1.1, 1.02, 0
         float x = (vUv.x - 0.5 - drift) / (0.16 + 0.2 * up);
         float curl = fbm(vec3(x * 1.4 + drift * 2.0, up * 3.6 - uTime * 0.42, uTime * 0.13), 4);
         float wisp = smoothstep(0.42, 0.66, curl) * exp(-x * x * 1.6) * smoothstep(0.0, 0.12, up) * smoothstep(1.0, 0.25, up);
-        gl_FragColor = vec4(uTint, wisp * 0.34);
+        gl_FragColor = vec4(uTint, wisp * 0.34 * uFade);
       }`,
   });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2.4 * size, 2.9 * size).translate(0, 1.45 * size, 0), material);

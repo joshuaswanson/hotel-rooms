@@ -57,7 +57,7 @@ const FILES = {
     sand: image('/sky/sand_diff.jpg', { srgb: true, repeat: true }), sandNormal: image('/sky/sand_nor.jpg', { repeat: true }),
   },
   treehouse: {
-    treehouse: model('treehouse'), canopy: model('canopy'), station: model('station'), facts: json('/world/station.facts.json'), sizes: json('/station/moths.json'), moths: image('/station/moths.webp', { srgb: true, topFirst: true }), stationBoxes: colliders('station', 'treehouse'), plants: sharedModel('plants'), placements: json('/world/plants.json'), layers: json('/jungle/layers.json'), boxes: colliders('treehouse', 'treehouse'),
+    treehouse: model('treehouse'), canopy: model('canopy'), station: model('station'), facts: json('/world/station.facts.json'), stationBoxes: colliders('station', 'treehouse'), plants: sharedModel('plants'), placements: json('/world/plants.json'), layers: json('/jungle/layers.json'), boxes: colliders('treehouse', 'treehouse'),
     ...lights('treehouse', ['lamps', 'window', 'storm']), ...lights('canopy', ['lamps', 'window', 'storm']), ...lights('station', ['lamps', 'window', 'storm', 'glow']),
     jungleSky: image('/jungle/sky.webp', { srgb: true, repeat: true }),
     ...Object.fromEntries([0, 1, 2, 3].flatMap((k) => [[`jungle${k}`, image(`/jungle/${k}.webp`, { srgb: true })], [`jungle${k}Fx`, image(`/jungle/${k}_fx.webp`, { srgb: true })]])),
@@ -246,7 +246,7 @@ const WORLDS = {
     return new Space({ textures: files, asteroid: asteroid.isMesh ? asteroid : asteroid.children[0] });
   },
   ocean: (files) => new Ocean({ creatures: files.creatures, reef: files.reef, textures: files }),
-  treehouse: (files, audio, interiors) => new Jungle({ treehouse: files.treehouse, canopy: files.canopy, station: files.station, plants: files.plants, placements: files.placements, textures: files, layers: files.layers, facts: files.facts, sizes: files.sizes, interiors, night: interiors.station.flood.uniforms, sounds: audio }),
+  treehouse: (files, audio, interiors) => new Jungle({ treehouse: files.treehouse, canopy: files.canopy, station: files.station, plants: files.plants, placements: files.placements, textures: files, layers: files.layers, facts: files.facts, interiors, night: interiors.station.flood.uniforms, sounds: audio }),
   cabin: (files, audio, interiors) => new Cabin({ house: files.cabin, greens: files.greens, facts: files.facts, textures: files, layers: files.layers, interior: interiors.cabin, onTick: (near, tock) => audio.tick(near, tock, 'cabin'), onVisit: () => audio.sleighBells() }),
   hideout: (files, audio, interiors) => new Hideout({ house: files.hideout, street: files.street, dead: { brute: files.brute, woman: files.woman, gaunt: files.gaunt, stooped: files.stooped }, paces: files.paces, facts: files.facts, interior: interiors.hideout, onBang: (near) => audio.bang(near), onGroan: (near, body) => audio.groan(near, body), onScratch: (near) => audio.scratch(near) }),
   train: (files, audio, interiors) => new Train({ files, interior: interiors.train, sounds: audio, onJoint: (dark) => audio.joint(dark), onHorn: () => audio.horn() }),

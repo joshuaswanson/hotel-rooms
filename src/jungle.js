@@ -665,7 +665,7 @@ function bridgeGate(leaf, sounds) {
 }
 
 export class Jungle {
-  constructor({ treehouse, canopy, station, plants, placements, textures, layers, facts, sizes, interiors, night, sounds }) {
+  constructor({ treehouse, canopy, station, plants, placements, textures, layers, facts, interiors, night, sounds }) {
     this.group = new THREE.Group();
     this.sounds = sounds;
     this.onThunder = (near) => sounds.thunder(near, 'treehouse', 1 - sounds.muffled);
@@ -677,7 +677,7 @@ export class Jungle {
     this.heard = null;
     this.crossing = new Crossing(facts);
     this.gate = bridgeGate(hangFrom(treehouse.getObjectByName('door_bridge'), at(GATE.out, GATE.hinge, 0)), sounds);
-    this.hideaway = new Hideaway({ house: station, facts, interior: interiors.station, night, moths: textures.moths, sizes, sounds, crossing: this.crossing, flash: weather.uFlash });
+    this.hideaway = new Hideaway({ house: station, facts, interior: interiors.station, night, sounds, crossing: this.crossing, flash: weather.uFlash });
     for (const mesh of meshesOf(treehouse.getObjectByName('door_bridge'))) mesh.material = weathered(mesh.material, interiors.treehouse);
     this.partitions = [this.gate, ...this.hideaway.touched];
     const backdrop = new THREE.Group();

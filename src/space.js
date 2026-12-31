@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { HANDHELD } from './handheld.js';
 import { ROOMS } from './layout.js';
 import { plainGeometry } from './geometry.js';
 import { NOISE } from './glsl.js';
@@ -226,7 +227,7 @@ export class Space {
     const scene = new THREE.Scene();
     const full = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 32), this.dome.material);
     scene.add(full);
-    const target = new THREE.WebGLCubeRenderTarget(2048, { type: THREE.HalfFloatType });
+    const target = new THREE.WebGLCubeRenderTarget(HANDHELD ? 1024 : 2048, { type: THREE.HalfFloatType });
     const camera = new THREE.CubeCamera(1, 2000, target);
     camera.update(renderer, scene);
     this.dome.material = new THREE.ShaderMaterial({

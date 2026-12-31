@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { HANDHELD } from './handheld.js';
 
-const WORKERS = 5;
+const WORKERS = HANDHELD ? 1 : 5;
 
 /** Decodes baked light off the main thread, several maps at once. */
 export class LightmapLoader {
@@ -29,7 +30,7 @@ export class LightmapLoader {
     };
     worker.onerror = (event) => finish(reject, new Error(`${url}: ${event.message}`));
     worker.onmessage = ({ data: result }) => (result.error ? finish(reject, new Error(result.error)) : finish(resolve, toTexture(result)));
-    worker.postMessage(new URL(url, location.href).href);
+    worker.postMessage({ url: new URL(url, location.href).href, halve: HANDHELD });
   }
 }
 

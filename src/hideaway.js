@@ -1,15 +1,16 @@
 import * as THREE from 'three';
+import { Shower, alongWall, bathSteam, bathWater, lookingGlass, tinted } from './bathing.js';
 import { at, place } from './crossing.js';
 import { hangFrom, meshesOf } from './geometry.js';
 import { NOISE } from './glsl.js';
-import { Moths } from './moths.js';
 
 const REACH = 2.6;
 const { clamp, smoothstep, lerp, degToRad } = THREE.MathUtils;
-const LAMPS = /^(lantern_pane|moth_lamp|desk_lamp_bulb|oil_flame)$/, FUNGI = /^glow_/;
+const LAMPS = /^(lantern_pane|oil_flame)$/, FUNGI = /^glow_/;
 /** Seconds the blinds take to come down, and eyes take to get used to the dark. */
 const BLINDS = 2.4, DARK = 5.5;
 const BARE = 0.035, GLOW = 1.8;
+const POLISH = 0.42, GLEAM = 1.9;
 
 /** Something that answers when it is touched. */
 class Touched {
@@ -76,7 +77,7 @@ class Blind {
     });
     this.group = new THREE.Group();
     this.group.position.copy(at(...head));
-    this.group.rotation.y = Math.atan2(Math.cos(degToRad(turn)), -Math.sin(degToRad(turn)));
+    this.group.rotation.y = alongWall(turn);
     this.leaf = new THREE.Mesh(new THREE.PlaneGeometry(wide, tall).translate(0, -tall / 2, 0), cane(this.uDrop));
     this.roll = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, wide, 20).rotateZ(Math.PI / 2), cane({ value: 0.35 }));
     this.group.add(this.leaf, this.roll);
@@ -130,60 +131,53 @@ function glowworms(tree, [crown, slope], uniforms, count = 900) {
   return [points, silk];
 }
 
-/** A frog that breathes, looks round now and then, and answers a tap on the glass. */
-class Frog {
-  constructor(pivot, { tank, wide, tall }, call) {
-    Object.assign(this, { pivot, call, base: pivot.position.y, turn: 0, from: 0, to: 0, began: -9, next: 26 + 25 * Math.random(), beat: 5 + 3 * Math.random(), time: 0 });
-    this.touch = new Touched(new THREE.Box3().setFromCenterAndSize(at(...tank), new THREE.Vector3(wide, tall, 0.46)), () => this.hop(true));
-  }
-
-  hop(called = false) {
-    if (this.time < this.began + 0.5) return;
-    Object.assign(this, { began: this.time, from: this.to, to: clamp(this.to + (Math.random() < 0.5 ? -1 : 1) * (0.4 + 0.7 * Math.random()), -1.3, 1.3), next: this.time + 12 + 30 * Math.random() });
-    if (called) this.call(0.26);
-  }
-
-  update(time) {
-    this.time = time;
-    if (time > this.next) this.hop();
-    const t = clamp((time - this.began) / 0.3, 0, 1);
-    this.pivot.rotation.y = lerp(this.from, this.to, t);
-    this.pivot.position.y = this.base + 0.24 * t * (1 - t);
-    const breath = 1 + 0.014 * Math.sin(time * this.beat);
-    this.pivot.scale.set(1 / Math.sqrt(breath), breath, 1 / Math.sqrt(breath));
-  }
-}
-
-/** The guest's round room at the end of the rope bridge. Its lamp switch brings down the blinds and puts out every light, and what glows comes up. */
+/** The round bathroom at the end of the rope bridge. Its lamp switch brings down the blinds and puts out every light, and what glows comes up. */
 export class Hideaway {
-  constructor({ house, facts, interior, night, moths, sizes, sounds, crossing, flash }) {
-    const { hub, roof, sheet, switchTurn } = facts, tree = at(...hub), radial = (degrees) => new THREE.Vector3(-Math.cos(degToRad(degrees)), 0, Math.sin(degToRad(degrees)));
-    Object.assign(this, { interior, night, sounds, crossing, wanted: 1, lamp: 1, closed: 0, dark: 0, last: null, ambient: new THREE.Vector3() });
+  constructor({ house, facts, interior, night, sounds, crossing, flash }) {
+    const { hub, roof, switchTurn } = facts, tree = at(...hub), radial = (degrees) => new THREE.Vector3(-Math.cos(degToRad(degrees)), 0, Math.sin(degToRad(degrees)));
+    Object.assign(this, { interior, night, sounds, crossing, wanted: 1, lamp: 1, closed: 0, dark: 0, last: null, pulled: -9 });
     this.gains = { lamps: interior.uniforms.uLamps.value, window: interior.uniforms.uWindow.value };
     this.lights = [], this.fungi = [];
     for (const material of new Set(meshesOf(house).flatMap((mesh) => mesh.material))) {
       if (LAMPS.test(material.name)) this.lights.push([material, material.emissiveIntensity]);
       if (FUNGI.test(material.name)) this.fungi.push([material, material.emissiveIntensity]);
     }
+    this.metals = [...interior.materials].filter((material) => material.metalness > 0.5);
+    for (const material of this.metals) material.roughness *= POLISH;
     this.panes = interior.glass.map((material) => [material.uniforms.uStrength, material.uniforms.uStrength.value]);
     this.uniforms = { uTime: { value: 0 }, uGlow: { value: 0 }, uLit: { value: 1 }, uPixels: { value: 900 }, uFlash: flash };
     this.blinds = facts.windows.map((window_) => new Blind(window_, this.uniforms));
-    const out = radial(sheet.turn).negate();
-    this.moths = new Moths({ picture: moths, sizes, lamp: at(...facts.lamp), hub: tree, ceiling: (reach) => roof[0] - roof[1] * (reach - 1), sheet: { at: at(...sheet.at), out, along: new THREE.Vector3(0, 1, 0).cross(out), wide: sheet.wide, tall: sheet.tall } });
-    this.frogs = facts.frogs.map((frog, k) => new Frog(hangFrom(house.getObjectByName(`frog_${k}`), at(...frog.at)), frog, (level) => sounds.croak(k, level)));
+    this.water = bathWater(facts.bath, this.uniforms);
+    this.puffs = bathSteam(facts.bath);
+    this.mirror = lookingGlass(facts.mirror);
+    this.shower = new Shower(facts.shower, hub, this.uniforms);
+    this.tap = new Touched(new THREE.Box3().setFromCenterAndSize(at(...facts.shower.valve), new THREE.Vector3(0.5, 0.45, 0.5)), () => this.run());
+    this.chain = hangFrom(house.getObjectByName('cistern_chain'), at(...facts.chain)), this.hung = this.chain.position.y;
+    this.pull = new Touched(new THREE.Box3().setFromCenterAndSize(at(...facts.chain), new THREE.Vector3(0.24, 0.5, 0.24)), () => this.flush());
     this.lever = hangFrom(house.getObjectByName('switch_lever'), at(...facts.switch));
     const inward = radial(switchTurn).negate();
     this.axis = new THREE.Vector3(0, 1, 0).cross(inward);
     this.switch = new Touched(new THREE.Box3().setFromCenterAndSize(at(...facts.switch).add(new THREE.Vector3(0, 0.05, 0)), new THREE.Vector3(0.3, 0.4, 0.3)), () => this.flip());
-    this.touched = [this.switch, ...this.frogs.map((frog) => frog.touch)];
+    this.touched = [this.switch, this.tap, this.pull];
     this.group = new THREE.Group();
-    this.group.add(this.moths.group, ...this.blinds.map((blind) => blind.group), ...glowworms(tree, roof, this.uniforms));
+    this.group.add(this.water.group, ...this.puffs, this.shower.group, this.mirror, ...this.blinds.map((blind) => blind.group), ...glowworms(tree, roof, this.uniforms));
   }
 
   flip() {
     this.wanted = 1 - this.wanted;
     this.sounds.knifeSwitch(this.wanted);
     this.sounds.rattle(this.wanted ? 1.4 : BLINDS);
+  }
+
+  run() {
+    this.shower.turn(this.last);
+    this.sounds.squeak();
+  }
+
+  flush() {
+    if (this.last < this.pulled + 5) return;
+    this.pulled = this.last;
+    this.sounds.flush();
   }
 
   update(time, eye) {
@@ -201,15 +195,21 @@ export class Hideaway {
     for (const [material, bright] of this.lights) material.emissiveIntensity = bright * lit;
     for (const [material, bright] of this.fungi) material.emissiveIntensity = bright * glow;
     for (const [strength, usual] of this.panes) strength.value = usual * lerp(0.03, 1, lit);
-    for (const material of interior.probeMaterials) material.envMapIntensity = lerp(0.03 + 0.03 * glow, 1, lit * 0.8 + 0.2 * (1 - down));
+    const reflected = lerp(0.03 + 0.03 * glow, 1, lit * 0.8 + 0.2 * (1 - down));
+    for (const material of interior.probeMaterials) material.envMapIntensity = reflected;
+    for (const material of this.metals) material.envMapIntensity = GLEAM * reflected;
     for (const blind of this.blinds) blind.hang(down);
     Object.assign(uniforms.uTime, { value: time }), (uniforms.uGlow.value = glow), (uniforms.uLit.value = lit);
     this.lever.quaternion.setFromAxisAngle(this.axis, lerp(2.75, 0.2, smoothstep(this.lamp, 0, 1)));
-    this.ambient.set(0.12, 0.075, 0.045).multiplyScalar(lit).add(new THREE.Vector3(0.012, 0.017, 0.02).multiplyScalar(1 - down)).add(new THREE.Vector3(0.002, 0.012, 0.009).multiplyScalar(glow));
-    this.moths.update(time, lit, this.ambient, eye);
-    for (const frog of this.frogs) frog.update(time);
+    this.water.update(time);
+    for (const puff of this.puffs) tinted(puff, time, lit);
+    this.shower.update(time, delta, lit);
+    const since = time - this.pulled;
+    this.chain.position.y = this.hung - 0.075 * smoothstep(since, 0, 0.12) * (1 - smoothstep(since, 0.35, 0.8));
     const indoors = this.crossing.indoors(...place(eye.x, eye.z));
+    this.mirror.visible = indoors > 0;
     this.sounds.muffled = indoors * lerp(0.55, 0.78, down);
-    this.sounds.whirring = this.moths.whirr * indoors;
+    this.sounds.bathing = indoors;
+    this.sounds.showering = this.shower.open ? indoors / (1 + (eye.distanceTo(this.shower.head) / 2.2) ** 2) : 0;
   }
 }

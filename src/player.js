@@ -33,6 +33,8 @@ export class Player {
     this.velocity = new THREE.Vector2();
     this.look = new THREE.Vector2();
     this.keys = new Set();
+    /** The same as the keys, from a finger: any way within a circle of radius one. */
+    this.push = { x: 0, y: 0, rushing: false };
     this.look.set(this.yaw, 0);
     this.bindInput();
   }
@@ -45,6 +47,7 @@ export class Player {
     const { canvas } = this;
     let drag = null;
     canvas.addEventListener('pointerdown', (event) => {
+      if (event.pointerType === 'touch') return;
       if (this.locked) return this.onUse();
       drag = { x: event.clientX, y: event.clientY, moved: 0 };
     });
@@ -84,9 +87,9 @@ export class Player {
     if (hold) return this.float(delta, hold);
 
     const [strafe, ahead] = this.heading();
-    const length = Math.hypot(strafe, ahead) || 1;
+    const length = Math.max(1, Math.hypot(strafe, ahead));
     const current = this.current(this.position, delta), footing = 1 - 0.55 * current.hold;
-    const speed = footing * (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? RUN : WALK);
+    const speed = footing * (this.hurrying ? RUN : WALK);
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
     const goalX = ((strafe * cos - ahead * sin) / length) * speed;
@@ -122,9 +125,12 @@ export class Player {
     this.camera.rotation.set(this.pitch, this.yaw, this.roll, 'YXZ');
   }
 
+  get hurrying() {
+    return this.push.rushing || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+  }
+
   heading() {
-    let strafe = 0;
-    let ahead = 0;
+    let { x: strafe, y: ahead } = this.push;
     for (const key of this.keys) if (MOVES[key]) (strafe += MOVES[key][0]), (ahead += MOVES[key][1]);
     return [strafe, ahead];
   }
@@ -143,7 +149,7 @@ export class Player {
     if (pushing) {
       const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw), level = Math.cos(this.pitch);
       air.set(strafe * cos - ahead * sin * level, ahead * Math.sin(this.pitch) + climb, -strafe * sin - ahead * cos * level);
-      air.normalize().multiplyScalar(this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? HURRY : DRIFT);
+      air.clampLength(0, 1).multiplyScalar(this.hurrying ? HURRY : DRIFT);
       hold.usher(eye, air);
     } else hold.breeze(eye, this.clock, air);
     going.lerp(air, 1 - Math.exp(-delta * (pushing ? 1.5 : 0.32)));

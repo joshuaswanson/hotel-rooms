@@ -45,7 +45,8 @@ export class Audio {
     this.evening = 0;
     this.purring = 0;
     this.muffled = 0;
-    this.whirring = 0;
+    this.showering = 0;
+    this.bathing = 0;
   }
 
   start() {
@@ -113,10 +114,14 @@ export class Audio {
     this.hiss(this.beds.ocean, 'lowpass', 170, 0.5, 0.11);
     this.hiss(this.beds.ocean, 'bandpass', 420, 0.03, 0.17);
     this.hum(this.beds.ocean, 36, 0.09, 0.05);
-    this.every(0.1, 0.5, () => this.flutter());
     this.hiss(this.beds.treehouse, 'bandpass', 5200, 0.05, 0.07);
     this.hiss(this.beds.treehouse, 'bandpass', 1300, 0.09, 0.11);
     this.hiss(this.beds.treehouse, 'lowpass', 320, 0.16, 0.05);
+    this.rose = context.createGain();
+    this.rose.gain.value = 0;
+    this.rose.connect(this.master);
+    this.hiss(this.rose, 'bandpass', 2400, 0.16, 0.9), this.hiss(this.rose, 'highpass', 5200, 0.05, 1.3), this.hiss(this.rose, 'bandpass', 620, 0.10, 0.6);
+    this.every(0.8, 3.5, () => this.bathing > 0.1 && this.tone({ from: 900 + 500 * Math.random(), to: 1700 + 500 * Math.random(), duration: 0.05, level: 0.02 * this.bathing * this.mix.treehouse, wet: this.hall }));
     this.hiss(this.beds.mouse, 'lowpass', 240, 0.07, 0.06);
     this.hiss(this.beds.mouse, 'bandpass', 2600, 0.004, 0.09);
     this.hum(this.beds.mouse, 100, 0.004);
@@ -890,17 +895,23 @@ export class Audio {
     this.burst({ frequency: 520, q: 1.2, duration: 0.09, level: 0.14, delay: duration });
   }
 
-  /** One of the hideaway's frogs, whichever has been disturbed. */
-  croak(who, level) {
+  /** The shower tap in the treehouse bathroom, stiff in its thread. */
+  squeak() {
     if (!this.context) return;
-    const [pitch, pulses, gap] = [[2350, 9, 0.034], [3100, 16, 0.022], [410, 3, 0.19]][who];
-    for (let k = 0; k < pulses; k++) this.tone({ from: pitch, to: pitch * (who === 2 ? 0.8 : 1.06), duration: gap * 0.75, level: level * (who === 2 ? 0.3 : 0.1), type: who === 2 ? 'triangle' : 'sine', delay: 0.12 + k * gap, attack: 0.006, wet: this.hall });
+    this.tone({ from: 760, to: 1180, duration: 0.09, level: 0.022, type: 'triangle', attack: 0.02 });
+    this.tone({ from: 900, to: 1420, duration: 0.10, level: 0.020, type: 'triangle', delay: 0.13, attack: 0.02 });
+    this.burst({ frequency: 700, q: 2, duration: 0.05, level: 0.10, delay: 0.24 });
   }
 
-  /** Wings close to the ear. */
-  flutter() {
-    if (this.whirring < 0.06 || this.mix.treehouse < 0.05) return;
-    for (let k = 0; k < 5; k++) this.burst({ frequency: 340 + 160 * Math.random(), q: 1.4, duration: 0.022, level: 0.05 * this.whirring * this.mix.treehouse, delay: k * 0.036 });
+  /** A chain pulled, and a cistern emptying down a tall pipe and slowly filling again. */
+  flush() {
+    if (!this.context) return;
+    for (const [delay, level] of [[0, 0.16], [0.07, 0.10], [0.42, 0.12]]) this.burst({ frequency: 1900, q: 5, duration: 0.03, level, delay });
+    this.tone({ from: 190, to: 95, duration: 0.10, level: 0.16, delay: 0.08 });
+    this.surge({ from: 900, to: 240, rise: 0.35, length: 3.4, level: 0.55, delay: 0.14 });
+    this.surge({ from: 2600, to: 800, rise: 0.5, length: 3.0, level: 0.16, delay: 0.2, type: 'bandpass' });
+    for (let k = 0; k < 9; k++) this.tone({ from: 150 + 90 * Math.random(), to: 320 + 160 * Math.random(), duration: 0.09, level: 0.05 * (1 - k / 10), delay: 2.7 + 0.13 * k + 0.05 * Math.random() });
+    this.surge({ from: 3400, to: 2900, rise: 1.2, length: 9, level: 0.025, delay: 3.2, type: 'bandpass' });
   }
 
   frog() {
@@ -1846,6 +1857,7 @@ export class Audio {
     this.motor.gain.setTargetAtTime(this.humming, this.context.currentTime, 0.35);
     this.roar.gain.setTargetAtTime(this.tunnel, this.context.currentTime, 0.18);
     this.meadow.gain.setTargetAtTime(this.airy, this.context.currentTime, 0.2);
+    this.rose.gain.setTargetAtTime(this.showering * levels.treehouse, this.context.currentTime, 0.25);
     this.brook.gain.setTargetAtTime(this.splashing, this.context.currentTime, 0.2);
     this.climb.gain.setTargetAtTime(this.climbing, this.context.currentTime, 0.3);
     this.plunge.gain.setTargetAtTime(this.plunging, this.context.currentTime, 0.15);

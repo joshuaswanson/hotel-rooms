@@ -210,8 +210,8 @@ class Machine {
       if (this.fresh) this.fresh = false, (player.look.x = Math.PI / 2 + Math.PI * 2 * Math.round((player.yaw - Math.PI / 2) / (Math.PI * 2))), (player.look.y = -0.25), player.velocity.set(0, 0), (this.from = player.look.clone());
       const aside = player.look.clone().sub(this.from);
       if (aside.length() > 1.1) this.leave();
-      const held = (...codes) => codes.some((code) => player.keys.has(code)) ? 1 : 0;
-      this.input = { x: held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft'), y: held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown') };
+      const [right, up] = player.heading(), way = (amount) => (Math.abs(amount) > 0.35 ? Math.sign(amount) : 0);
+      this.input = { x: way(right), y: way(up) };
     }
     if (this.held < 0.002) return;
     camera.position.lerp(this.eye, this.held), camera.quaternion.slerp(this.gaze, this.held);

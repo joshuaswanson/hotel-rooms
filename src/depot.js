@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { HANDHELD, shrunkPicture, slimPictures } from './handheld.js';
 import { ROOMS } from './layout.js';
 import { LightmapLoader } from './lightmap.js';
 import { addressOf } from './whereabouts.js';
 
 const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+if (HANDHELD) gltf.register(slimPictures);
 const lightmaps = new LightmapLoader();
 const pictures = (imageOrientation) => new THREE.ImageBitmapLoader().setOptions({ imageOrientation, premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
 const turned = pictures('flipY'), upright = pictures('from-image');
@@ -51,7 +53,8 @@ export const binary = (path) => async () => {
 export const recordings = (folder, names) => async () => Object.fromEntries(await Promise.all(names.map(async (name) => [name, await binary(`/${folder}/${name}.mp3`)()])));
 
 export const image = (path, { srgb = false, repeat = false, topFirst = false } = {}) => async () => {
-  const texture = new THREE.Texture(await (topFirst ? upright : turned).loadAsync(addressOf(path)));
+  const picture = await (topFirst ? upright : turned).loadAsync(addressOf(path));
+  const texture = new THREE.Texture(HANDHELD ? await shrunkPicture(picture) : picture);
   texture.flipY = false;
   texture.needsUpdate = true;
   if (srgb) texture.colorSpace = THREE.SRGBColorSpace;
