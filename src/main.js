@@ -11,6 +11,7 @@ import { CAR, CORRIDOR, LOBBY, ROOMS, STILL, WALL_BACK, doorsOf, insideRoom, mee
 import { Player } from './player.js';
 import { litByLightmap, openRoom } from './rooms.js';
 import { vacate } from './vacate.js';
+import { enter, openBy } from './splash.js';
 import { FIRE_DOORS, STAIRWELL, Stairwell } from './stairs.js';
 import { Threshold } from './threshold.js';
 
@@ -19,7 +20,6 @@ const MAX_PIXELS = 3.4e6;
 
 const canvas = document.querySelector('#view');
 const reticle = document.querySelector('#reticle');
-const progress = document.querySelector('#progress');
 const doorway = document.querySelector('#doorway');
 const doorwayArc = doorway.querySelector('.arc');
 
@@ -58,13 +58,11 @@ const FLOORS = [
 ];
 /** Guests begin where the elevator would have let them out. */
 const FIRST = 1;
-/** How much of the first loading bar the elevator takes, that floor being the rest. */
+/** How much of the first wait the elevator takes, that floor being the rest. */
 const CAR_SHARE = 0.15;
 
-const fill = (bar, share) => (bar.firstElementChild.style.transform = `scaleX(${share})`);
-
 async function start() {
-  const files = await gather({ car: model('lift'), lamps: lightmap('lift.lamps'), boxes: colliders('lift') }, (share) => fill(progress, share * CAR_SHARE));
+  const files = await gather({ car: model('lift'), lamps: lightmap('lift.lamps'), boxes: colliders('lift') }, (share) => openBy(share * CAR_SHARE));
   const { car, boxes } = files;
   const building = new THREE.Group();
   scene.add(building);
@@ -379,7 +377,7 @@ async function start() {
     requestAnimationFrame(loop);
   };
 
-  await arrive(FIRST, (share) => fill(progress, CAR_SHARE + share * (1 - CAR_SHARE)));
+  await arrive(FIRST, (share) => openBy(CAR_SHARE + share * (1 - CAR_SHARE)));
   if (import.meta.env.DEV) {
     window.hotel = {
       renderer, elevator, stairs, storeys, player, scene, camera, rooms, places: Object.keys(ROOMS),
@@ -411,7 +409,7 @@ async function start() {
     last = now;
     loop(now);
     canvas.classList.add('ready');
-    progress.style.opacity = 0;
+    enter();
   });
 }
 
