@@ -2,6 +2,8 @@ import * as THREE from 'three';
 
 const LAYER = 31;
 const STEPS = 24;
+/** Bytes of pictures the graphics card is given between two frames. */
+const HANDFUL = 8e6;
 
 const frame = () => new Promise(requestAnimationFrame);
 
@@ -25,8 +27,7 @@ function drawables(roots) {
   return found;
 }
 
-/** Hands over pictures one at a time; a whole room's worth at once would hold up the page. */
-export async function upload({ renderer, roots, extra, onProgress }) {
+export function picturesOf(roots, extra = []) {
   const textures = new Set(extra);
   const collect = (value) => value?.isTexture && !value.isRenderTargetTexture && value.image && textures.add(value);
   for (const root of roots) root.traverse(({ material }) => {
@@ -35,11 +36,23 @@ export async function upload({ renderer, roots, extra, onProgress }) {
       Object.values(surface?.uniforms ?? {}).forEach(({ value }) => collect(value));
     }
   });
-  let done = 0;
+  return textures;
+}
+
+const weightOf = ({ isCompressedTexture, mipmaps, image }) => (isCompressedTexture ? mipmaps.reduce((sum, { data }) => sum + (data?.length ?? 0), 0) : 4 * (image.width ?? 0) * (image.height ?? 0));
+
+/** Hands over pictures a few at a time; a whole room's worth at once would hold up the page. */
+export async function upload({ renderer, roots, extra, onProgress }) {
+  const textures = picturesOf(roots, extra);
+  let done = 0, owed = 0;
   for (const texture of textures) {
+    owed += weightOf(texture);
     renderer.initTexture(texture);
+    done++;
+    if (owed < HANDFUL && done < textures.size) continue;
+    owed = 0;
     await settled(renderer.getContext());
-    onProgress(++done / textures.size);
+    onProgress(done / textures.size);
   }
   return textures;
 }
@@ -52,7 +65,8 @@ export function release(renderer, textures) {
     if (image instanceof ImageBitmap) {
       texture.source.data = { width: image.width, height: image.height };
       image.close();
-    } else if (texture.userData.baked) image.data = null;
+    } else if (texture.isCompressedTexture) for (const level of texture.mipmaps) level.data = null;
+    else if (texture.userData.baked) image.data = null;
   }
 }
 

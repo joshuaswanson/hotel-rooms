@@ -16,6 +16,7 @@ import { enter, openBy } from './splash.js';
 import { FIRE_DOORS, STAIRWELL, Stairwell } from './stairs.js';
 import { Threshold } from './threshold.js';
 import { Touch } from './touch.js';
+import { picturesOf, release } from './warmup.js';
 
 const FOV = 68;
 const MAX_PIXELS = HANDHELD ? 1.5e6 : 3.4e6;
@@ -73,6 +74,7 @@ async function start() {
   cabin.adopt(car, { hasLightmap: litByLightmap });
   building.add(car);
   await cabin.capture(renderer, scene, async (work) => work(), 5);
+  release(renderer, picturesOf([car], [files.lamps]));
 
   const audio = new Audio();
   const composer = composeEffects();
@@ -152,6 +154,7 @@ async function start() {
       settleTo(former);
       building.children.forEach((node, index) => (node.visible = seen[index]));
     });
+    release(renderer, picturesOf([root], [interior.lampMap]));
   };
   const arrive = async (level, report) => {
     storeys[level] ??= await build(level, report);
@@ -262,7 +265,9 @@ async function start() {
   };
   player.ground = (x, z) => stairs.inside ? stairs.ground() : rooms[place]?.world.floor?.(x, z) ?? 0;
   player.confine = (position) => (stairs.inside ? stairs.confine(position) : rooms[place]?.world.confine?.(position));
-  player.weightless = () => (stairs.inside ? null : rooms[place]?.world.weightless);
+  const afloat = () => (stairs.inside ? null : rooms[place]?.world.weightless?.(player.position)) ?? null;
+  player.weightless = afloat;
+  player.indoors = () => place !== 'corridor';
   const still = { x: 0, z: 0, hold: 0 };
   player.current = (position, delta) => (stairs.inside ? null : rooms[place]?.world.current?.(position, delta)) ?? still;
   const solids = [...boxes, elevator.collider, ...FIRE_DOORS];
@@ -335,8 +340,8 @@ async function start() {
     place = whereabouts();
     for (const box of boxes) box.disabled = box.floor !== undefined && box.floor !== elevator.level || Boolean(box.room) && box.room !== place && !(place === 'corridor' && doorTo(box.room)?.openness > 0) || Boolean(box.room && rooms[box.room]?.world.aloft) || Boolean(box.level) && box.level !== rooms[box.room]?.world.level || place === 'corridor' && inTheHall(box);
     const abroad = Boolean(rooms[place]?.world.abroad);
-    const afloat = Boolean(rooms[place]?.world.weightless);
-    player.colliders = rooms[place]?.world.apart ? rooms[place].solids : [...solids.filter((box) => !afloat || box.room !== place), ...(here?.list.map((door) => door.collider) ?? [])];
+    const floating = Boolean(afloat());
+    player.colliders = rooms[place]?.world.apart ? rooms[place].solids : [...solids.filter((box) => !floating || box.room !== place), ...(here?.list.map((door) => door.collider) ?? [])];
     const levels = Object.fromEntries(places.map((name) => [name, 0]));
     levels[place] = 1;
     const hotelInSight = !abroad && (place === 'corridor' || doorTo(place).openness > 0.001);

@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import { GravityLever } from './gravity.js';
 import { HANDHELD } from './handheld.js';
 import { ROOMS } from './layout.js';
 import { plainGeometry } from './geometry.js';
 import { NOISE } from './glsl.js';
+import { cabin } from './screens.js';
 import { Weightless } from './weightless.js';
 
 const SUN = new THREE.Vector3(0.8, 0.43, 0.42).normalize();
@@ -167,9 +169,13 @@ const rockMaterial = (map) =>
   });
 
 export class Space {
-  constructor({ textures, asteroid }) {
+  constructor({ textures, asteroid, interior, sounds }) {
     this.group = new THREE.Group();
-    this.weightless = new Weightless();
+    this.afloat = new Weightless();
+    this.lever = new GravityLever({ interior, sounds, onThrow: (on) => (cabin.gravity = on ? 1 : 0) });
+    cabin.gravity = 1;
+    this.partitions = [this.lever];
+    this.group.add(this.lever.group);
     this.sky = new THREE.Group();
     this.group.add(this.sky);
     const dome = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 32, Math.PI / 2, Math.PI), nebula(textures.stars));
@@ -222,6 +228,11 @@ export class Space {
     this.scratch = { matrix: new THREE.Matrix4(), rotation: new THREE.Quaternion(), scale: new THREE.Vector3(), position: new THREE.Vector3() };
   }
 
+  /** What holds someone at `position` afloat, or nothing where they have their weight. */
+  weightless(position) {
+    return this.lever.on || this.afloat.atDoor(position) ? null : this.afloat;
+  }
+
   /** The nebula is expensive per pixel, so paint it once into a cube and look that up instead. */
   freezeSky(renderer) {
     const scene = new THREE.Scene();
@@ -240,6 +251,8 @@ export class Space {
   }
 
   update(time, camera) {
+    this.lever.update(Math.min(Math.max(time - (this.last ?? time), 0), 0.1));
+    this.last = time;
     this.sky.position.copy(camera);
     this.sky.updateMatrixWorld(true);
     this.planet.material.uniforms.uTime.value = time;

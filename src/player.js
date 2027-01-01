@@ -21,6 +21,7 @@ export class Player {
     this.current = () => ({ x: 0, z: 0, hold: 0 });
     /** Where there is no gravity, what keeps you inside. */
     this.weightless = () => null;
+    this.indoors = () => true;
     this.lift = 0;
     this.roll = 0;
     this.aloft = false;
@@ -114,6 +115,7 @@ export class Player {
     this.sway = THREE.MathUtils.lerp(this.sway ?? 0, travelled > 1e-4 ? effort : 0, 1 - Math.exp(-delta * 6));
 
     const floor = this.ground(this.position.x, this.position.z);
+    if (!this.indoors()) this.aloft = false;
     if (this.aloft) this.land(floor, delta);
     else this.height = this.height === null ? floor : this.height + (floor - this.height) * (1 - Math.exp(-delta * 14));
     this.roll *= Math.exp(-delta * 6);

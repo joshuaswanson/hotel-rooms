@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { HANDHELD, shrunkPicture, slimPictures } from './handheld.js';
+import { HANDHELD, slimPicture, slimPictures } from './handheld.js';
 import { ROOMS } from './layout.js';
 import { LightmapLoader } from './lightmap.js';
 import { addressOf } from './whereabouts.js';
 
+/** Phones have their own smaller copies, made by pipeline/phone.mjs. */
+const SHELF = HANDHELD ? 'phone' : 'world';
 const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 if (HANDHELD) gltf.register(slimPictures);
 const lightmaps = new LightmapLoader();
@@ -20,8 +22,17 @@ async function fetched(path) {
 }
 
 /** A server that squeezes a file in transit gives its squeezed size as the total. */
-const download = (name, report) =>
-  gltf.loadAsync(addressOf(`/world/${name}.glb`), ({ loaded, total }) => total && report(Math.min(1, loaded / total)));
+const fetchModel = (name, report) =>
+  gltf.loadAsync(addressOf(`/${SHELF}/${name}.glb`), ({ loaded, total }) => total && report(Math.min(1, loaded / total)));
+
+/** A phone has no room to unpack several models at once. */
+let turn = Promise.resolve();
+const download = (name, report) => {
+  if (!HANDHELD) return fetchModel(name, report);
+  const mine = turn.then(() => fetchModel(name, report));
+  turn = mine.catch(() => {});
+  return mine;
+};
 
 /** Each kind of file is a function that starts its download and may report how far along it is. */
 export const model = (name) => (report) =>
@@ -40,7 +51,7 @@ export const sharedModel = (name) => (report) => {
 export const sharedScenes = () => [...scenes];
 export const unshare = (name) => (shared.delete(name), scenes.delete(name));
 
-export const lightmap = (name) => () => lightmaps.load(addressOf(`/world/${name}.exr`));
+export const lightmap = (name) => () => lightmaps.load(addressOf(HANDHELD ? `/phone/${name}.light` : `/world/${name}.exr`), HANDHELD);
 export const json = (path) => () => fetched(path);
 
 export const binary = (path) => async () => {
@@ -54,7 +65,7 @@ export const recordings = (folder, names) => async () => Object.fromEntries(awai
 
 export const image = (path, { srgb = false, repeat = false, topFirst = false } = {}) => async () => {
   const picture = await (topFirst ? upright : turned).loadAsync(addressOf(path));
-  const texture = new THREE.Texture(HANDHELD ? await shrunkPicture(picture) : picture);
+  const texture = HANDHELD ? await slimPicture(picture, srgb) : new THREE.Texture(picture);
   texture.flipY = false;
   texture.needsUpdate = true;
   if (srgb) texture.colorSpace = THREE.SRGBColorSpace;

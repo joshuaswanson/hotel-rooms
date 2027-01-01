@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { STAND } from './gravity.js';
 import { ROOMS } from './layout.js';
 
 const REACH = 0.27;
@@ -23,6 +24,7 @@ const HULL = [
 
 /** What stands about in the cabin: [from, to] in metres in, across and up. */
 const FURNITURE = [
+  [[STAND.inside - STAND.half, STAND.across - STAND.half, 0], [STAND.inside + STAND.half, STAND.across + STAND.half, 1.28]],
   [[-0.4, -3.6, 0], [0.17, -0.49, 3]],
   [[-0.4, 0.49, 0], [0.17, 3.6, 3]],
   [[-0.4, -0.49, 2.13], [0.17, 0.49, 3]],
@@ -53,6 +55,11 @@ export class Weightless {
     this.spot = new THREE.Vector3();
     this.going = new THREE.Vector3();
     this.near = new THREE.Vector3();
+  }
+
+  /** Gravity never leaves the doorway, so that everyone has their feet on the floor before they are through it. */
+  atDoor({ x, z }) {
+    return x - DOOR_X < 0.75 && Math.abs(z - doorZ) < 0.8;
   }
 
   /** Moves `eye` out of whatever it has run into and turns `velocity` away from it. Answers how hard it hit. */

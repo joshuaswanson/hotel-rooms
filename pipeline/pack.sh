@@ -21,3 +21,4 @@ for n in "$@"; do pack "$n" & jobs+=($!); done
 for job in "${jobs[@]}"; do wait "$job" || exit 1; done
 # A model and its light maps only fit each other, so they go live together.
 mv "$FRESH"/* public/world/
+node pipeline/phone.mjs "$@"

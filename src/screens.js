@@ -6,6 +6,8 @@ const DIM = '#2d6f8a';
 const WARM = '#ffb057';
 const NUMBER = Object.keys(GUESTS).find((number) => GUESTS[number] === 'space');
 
+export const cabin = { gravity: 1 };
+
 const PAINTERS = {
   screen_orbit: { size: [1024, 576], paint: paintOrbit },
   screen_systems: { size: [640, 512], paint: paintSystems },
@@ -142,7 +144,7 @@ function paintStatus(g, w, h, t) {
   text(g, 'PRESSURE', 36, 236, 14, DIM);
   text(g, `${(101.3 + 0.04 * Math.sin(t)).toFixed(2)} kPa`, 36, 266, 25);
   text(g, 'GRAVITY', 36, 316, 14, DIM);
-  text(g, '1.00 g', 36, 346, 25);
+  text(g, `${cabin.gravity.toFixed(2)} g`, 36, 346, 25, cabin.gravity ? INK : WARM);
   g.lineWidth = 14;
   g.strokeStyle = '#0c3444';
   g.beginPath();

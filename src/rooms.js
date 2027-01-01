@@ -30,6 +30,7 @@ import { DISCS } from './records.js';
 import { Lighthouse } from './lighthouse.js';
 import { Ocean } from './ocean.js';
 import { VALLEY_AIR } from './ropeway.js';
+import { glaze } from './panes.js';
 import { PUDDLES } from './paris.js';
 import { Ryokan } from './ryokan.js';
 import { Saloon } from './saloon.js';
@@ -241,9 +242,9 @@ const LIGHTING = {
 };
 
 const WORLDS = {
-  space(files) {
+  space(files, audio, interiors) {
     const asteroid = files.reef.getObjectByName('asteroid');
-    return new Space({ textures: files, asteroid: asteroid.isMesh ? asteroid : asteroid.children[0] });
+    return new Space({ textures: files, asteroid: asteroid.isMesh ? asteroid : asteroid.children[0], interior: interiors.space, sounds: audio });
   },
   ocean: (files) => new Ocean({ creatures: files.creatures, reef: files.reef, textures: files }),
   treehouse: (files, audio, interiors) => new Jungle({ treehouse: files.treehouse, canopy: files.canopy, station: files.station, plants: files.plants, placements: files.placements, textures: files, layers: files.layers, facts: files.facts, interiors, night: interiors.station.flood.uniforms, sounds: audio }),
@@ -285,6 +286,7 @@ export async function openRoom(name, { renderer, scene, camera, target, audio, o
   const screens = name === 'space' ? new Screens(root) : null;
   for (const [part, interior] of Object.entries(interiors)) interior.adopt(files[part], { hasLightmap: litByLightmap });
   const world = WORLDS[name](files, audio, interiors, renderer);
+  const panes = glaze([root, world.group]);
   root.visible = world.group.visible = false;
   scene.add(root, world.group);
 
@@ -302,7 +304,7 @@ export async function openRoom(name, { renderer, scene, camera, target, audio, o
     onProgress(0.7 + 0.18 * Math.min(1, ++staged / stages));
   };
   const surfaces = { renderer, scene, camera, target, roots: [root, world.group] };
-  const pictures = await upload({ ...surfaces, extra: Object.values(files).filter((file) => file?.isTexture), onProgress: (share) => onProgress(0.5 + 0.2 * share) });
+  const pictures = await upload({ ...surfaces, extra: [...panes, ...Object.values(files).filter((file) => file?.isTexture)], onProgress: (share) => onProgress(0.5 + 0.2 * share) });
   if (name === 'space') world.freezeSky(renderer);
   world.update(20, parts[0].probePosition);
   if (name === 'train') world.prepare(renderer);

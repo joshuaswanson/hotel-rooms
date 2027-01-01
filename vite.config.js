@@ -5,7 +5,7 @@ import { defineConfig } from 'vite';
 
 /** GitHub Pages takes sites of up to 1 GB, so the largest files are fetched from the repository itself. */
 const ROOM_ON_SITE = 900e6;
-const HOTEL = ['first', 'corridor', 'lobby', 'lift', 'stairs'].map((name) => `/world/${name}.glb`);
+const HOTEL = ['first', 'corridor', 'lobby', 'lift', 'stairs'].flatMap((name) => [`/world/${name}.glb`, `/phone/${name}.glb`]);
 const PUBLIC = join(import.meta.dirname, 'public');
 
 function largest() {

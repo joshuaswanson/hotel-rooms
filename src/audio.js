@@ -1433,6 +1433,15 @@ export class Audio {
     if (this.context) this.tone({ from: 880, to: 610, duration: 0.03, level: 0.09 * loud, type: 'triangle', wet: this.salon }), this.burst({ frequency: 1900, q: 2, duration: 0.02, level: 0.08 * loud });
   }
 
+  /** A heavy lever going over, and the deck plates waking up or falling silent under it. */
+  gravity(on) {
+    if (!this.context) return;
+    this.burst({ frequency: 420, q: 1.5, duration: 0.05, level: 0.30 });
+    this.burst({ frequency: 1700, q: 3, duration: 0.03, level: 0.14, delay: 0.09 });
+    this.tone({ from: on ? 38 : 92, to: on ? 92 : 34, duration: 1.5, level: 0.22, type: 'triangle', attack: on ? 0.5 : 0.02, delay: 0.08 });
+    this.tone({ from: on ? 150 : 420, to: on ? 420 : 120, duration: 1.2, level: 0.03, attack: on ? 0.4 : 0.02, delay: 0.08 });
+  }
+
   lustre() {
     if (!this.context) return;
     this.burst({ frequency: 2600, q: 3, duration: 0.02, level: 0.10 });

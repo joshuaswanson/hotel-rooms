@@ -399,17 +399,20 @@ export class Interior {
     const camera = new THREE.CubeCamera(0.05, 3000, target);
     camera.position.copy(this.probePosition);
     const generator = new THREE.PMREMGenerator(renderer);
+    let filtered = null;
     for (let pass = 0; pass < bounces; pass++) {
       await stage(() => {
         camera.update(renderer, scene);
-        const filtered = generator.fromCubemap(target.texture).texture;
+        filtered = generator.fromCubemap(target.texture, filtered);
         for (const material of [...this.materials, ...this.probeMaterials]) {
-          material.envMap = filtered;
+          material.envMap = filtered.texture;
           material.envMapIntensity = 1;
           if (pass === 0) material.needsUpdate = true;
         }
       });
     }
-    for (const glass of this.glass) glass.uniforms.uCube.value = target.texture;
+    for (const glass of this.glass) glass.uniforms.uCube.value = filtered.texture;
+    generator.dispose();
+    target.dispose();
   }
 }

@@ -130,7 +130,7 @@ export class SunShadow {
     this.scene = new THREE.Scene();
     this.scene.matrixWorldAutoUpdate = false;
     this.camera = new THREE.OrthographicCamera();
-    this.target = new THREE.WebGLRenderTarget(MAP, MAP, { depthTexture: new THREE.DepthTexture(MAP, MAP, THREE.UnsignedIntType), generateMipmaps: false });
+    this.target = new THREE.WebGLRenderTarget(MAP, MAP, { format: THREE.RedFormat, depthTexture: new THREE.DepthTexture(MAP, MAP, THREE.UnsignedIntType), generateMipmaps: false });
     this.target.depthTexture.compareFunction = THREE.LessEqualCompare;
     this.target.depthTexture.minFilter = this.target.depthTexture.magFilter = THREE.LinearFilter;
     map.value = this.target.depthTexture;
