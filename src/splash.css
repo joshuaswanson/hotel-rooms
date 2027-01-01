@@ -1,6 +1,6 @@
 @property --open { syntax: '<number>'; inherits: true; initial-value: 0; }
 
-#splash { --open: 0; --first: 0; --swing: 2.3s; position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 7em; font-size: clamp(0.8px, 0.17vmin, 2px); background: #0b0908; pointer-events: none; transition: --open 0.5s ease-out, background 1s 0.15s; }
+#splash { --open: 0; --first: 0; --swing: 2.3s; position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 7em; font-size: clamp(0.8px, 0.17vmin, 2px); background: #0b0908; pointer-events: none; transition: --open 0.5s ease-out, opacity 0.4s; }
 #splash .logo { position: relative; width: 150em; height: 250em; perspective: 620em; animation: arrive 0.9s ease-out backwards; }
 #splash .world { position: absolute; inset: 0; opacity: 0; animation: turn calc(var(--count) * var(--swing)) calc((var(--nth) - var(--first)) * var(--swing)) step-end infinite; }
 #splash .world svg { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -9,14 +9,10 @@
 #splash .leaf svg { display: block; width: 100%; height: 100%; }
 #splash .lock { fill: #ff3a2a; filter: drop-shadow(0 0 2px #ff3a2a); }
 #splash .spill { position: absolute; top: 100%; left: -9em; right: -9em; height: 46em; clip-path: polygon(5.5% 0, 94.5% 0, 100% 100%, 0 100%); background: linear-gradient(var(--glow), transparent); transform-origin: 94.5% 0; animation: spill var(--swing) infinite; }
-#splash .name { width: 330em; margin-top: 34em; fill: #e9d3ab; mask-image: linear-gradient(90deg, #000 calc(var(--open) * 106% - 6%), #0004 calc(var(--open) * 106%)); animation: arrive 0.9s 0.25s ease-out backwards; }
-#splash.ready .lock { fill: #35ff7a; filter: drop-shadow(0 0 2px #35ff7a); }
-#splash.entered { background: #0b090800; }
-#splash.entered .logo { transform: scale(9); opacity: 0; transition: transform 1.3s cubic-bezier(0.6, 0, 0.8, 0.4), opacity 0.7s 0.55s; }
-#splash.entered .name { opacity: 0; transition: opacity 0.35s; }
+#splash .name { width: 330em; margin-top: 58em; fill: #e9d3ab; mask-image: linear-gradient(90deg, #000 calc(var(--open) * 106% - 6%), #0004 calc(var(--open) * 106%)); animation: arrive 0.9s 0.25s ease-out backwards; }
+#splash.entered { opacity: 0; }
 
 @keyframes arrive { from { opacity: 0; } }
-/* The door stands open from 36% to 66%, which splash.js counts on. */
 @keyframes swing {
   0% { transform: rotateY(0); filter: brightness(1); animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1); }
   36%, 66% { transform: rotateY(76deg); filter: brightness(0.55); animation-timing-function: cubic-bezier(0.5, 0, 0.7, 0.6); }
@@ -31,4 +27,3 @@
   0% { opacity: 1; }
   9.0909% { opacity: 0; }
 }
-@media (prefers-reduced-motion: reduce) { #splash.entered .logo { transform: none; } }
