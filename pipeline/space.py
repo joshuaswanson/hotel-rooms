@@ -229,7 +229,7 @@ def woven(name, sheet, width, depth, columns, rows, thick):
 duvet = drape(2.35, 1.5, (BED_U, 1.86, 0.6), [mattress], greywool, frames=38, thickness=0.05, wrinkle=0.06)
 throw = drape(2.3, 0.62, (BED_U, 1.62, 0.72), [duvet], wool, frames=30, thickness=0.012, wrinkle=0.03)
 woven("duvet", duvet, 2.35, 1.5, 20, 13, 0.05)
-woven("throw", throw, 2.3, 0.62, 22, 6, 0.014)
+woven("throw", throw, 2.3, 0.62, 32, 9, 0.014)
 for index, u in enumerate((-0.5, 0.5)):
     let_go(f"pillow{index}", [[cushion((0.76, 0.46, 0.2), (BED_U + u, 3.02, 0.63), linen, rot=(24, 0, 3 - index * 7), puff=0.8, wrinkle=0.014, seed=index + 1)]], 0.8, 1)
     let_go(f"cushion{index}", [[cushion((0.6, 0.36, 0.17), (BED_U + u * 0.98, 2.76, 0.66), greywool if index else wool, rot=(38, 0, -4 + index * 9), puff=0.8, wrinkle=0.012, seed=index + 7)]], 0.5, 1)

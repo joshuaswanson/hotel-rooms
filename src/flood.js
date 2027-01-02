@@ -114,15 +114,16 @@ export const SOAKED = {
 
 /** Puts woven things where their knots are. */
 export const WOVEN = {
-  head: 'attribute vec4 aCell; attribute vec3 aRest, aWay; uniform highp sampler2D uKnots; uniform float uRows; vec3 knotAt, knotOne, knotTwo, knotOut;',
+  head: 'attribute vec4 aCell; attribute vec3 aRest, aWay; attribute vec4 aFlat; uniform highp sampler2D uKnots; uniform float uRows, uSmooth; vec3 clothRest, clothWay, knotAt, knotOne, knotTwo, knotOut;',
   gather: /* glsl */ `
-    { ivec2 k = ivec2(aCell.xy), s = ivec2(sign(aCell.zw)); vec2 t = abs(aCell.zw); int down = int(uRows);
+    { vec2 woven = mix(aCell.xy + aCell.zw, aFlat.xy, uSmooth), t = fract(woven); ivec2 k = ivec2(floor(woven)), s = ivec2(1), held = ivec2(aCell.xy); int down = int(uRows);
       ivec2 cells[4] = ivec2[4](k, k + ivec2(s.x, 0), k + ivec2(0, s.y), k + s); float shares[4] = float[4]((1.0 - t.x) * (1.0 - t.y), t.x * (1.0 - t.y), (1.0 - t.x) * t.y, t.x * t.y);
+      clothRest = mix(aRest, vec3(0.0, 0.0, aFlat.z), uSmooth); clothWay = normalize(mix(aWay, vec3(0.0, 0.0, aFlat.w < 0.0 ? -1.0 : 1.0), uSmooth));
       knotAt = knotOne = knotOut = vec3(0.0);
-      for (int q = 0; q < 4; q++) { ivec2 c = cells[q]; if (shares[q] <= 0.0) continue; vec4 found = texelFetch(uKnots, c, 0); if (found.a < 0.5) { c = k; found = texelFetch(uKnots, c, 0); } knotAt += shares[q] * found.xyz; knotOne += shares[q] * texelFetch(uKnots, c + ivec2(0, down), 0).xyz; knotOut += shares[q] * texelFetch(uKnots, c + ivec2(0, 2 * down), 0).xyz; }
+      for (int q = 0; q < 4; q++) { ivec2 c = cells[q]; if (shares[q] <= 0.0) continue; vec4 found = texelFetch(uKnots, c, 0); if (found.a < 0.5) { c = held; found = texelFetch(uKnots, c, 0); } knotAt += shares[q] * found.xyz; knotOne += shares[q] * texelFetch(uKnots, c + ivec2(0, down), 0).xyz; knotOut += shares[q] * texelFetch(uKnots, c + ivec2(0, 2 * down), 0).xyz; }
       knotOne = normalize(knotOne); knotOut = normalize(knotOut); knotTwo = normalize(cross(knotOut, knotOne)); }`,
-  normal: 'vec3 objectNormal = transpose(mat3(modelMatrix)) * (knotOne * aWay.x + knotTwo * aWay.y + knotOut * aWay.z);',
-  place: 'vec3 transformed = (inverse(modelMatrix) * vec4(knotAt + knotOne * aRest.x + knotTwo * aRest.y + knotOut * aRest.z, 1.0)).xyz;',
+  normal: 'vec3 objectNormal = transpose(mat3(modelMatrix)) * (knotOne * clothWay.x + knotTwo * clothWay.y + knotOut * clothWay.z);',
+  place: 'vec3 transformed = (inverse(modelMatrix) * vec4(knotAt + knotOne * clothRest.x + knotTwo * clothRest.y + knotOut * clothRest.z, 1.0)).xyz;',
 };
 
 /** Cloth is bent by its knots in every material it wears. */
@@ -353,7 +354,7 @@ export class Flood {
     const plain = new THREE.ShaderMaterial({ side: THREE.DoubleSide, fragmentShader, vertexShader: 'varying vec3 vWorld; void main() { vWorld = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0); }' });
     this.casters = this.wreck.pivots.flatMap((pivot) => meshesOf(pivot)).filter(({ material }) => !material.name.startsWith('glass')).map((mesh) => {
       const { cloth } = mesh.userData;
-      const material = cloth ? new THREE.ShaderMaterial({ side: THREE.DoubleSide, fragmentShader, uniforms: cloth.uniforms, vertexShader: `varying vec3 vWorld; ${WOVEN.head} void main() { ${WOVEN.gather} vWorld = knotAt + knotOne * aRest.x + knotTwo * aRest.y + knotOut * aRest.z; gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0); }` }) : plain;
+      const material = cloth ? new THREE.ShaderMaterial({ side: THREE.DoubleSide, fragmentShader, uniforms: cloth.uniforms, vertexShader: `varying vec3 vWorld; ${WOVEN.head} void main() { ${WOVEN.gather} vWorld = knotAt + knotOne * clothRest.x + knotTwo * clothRest.y + knotOut * clothRest.z; gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0); }` }) : plain;
       const caster = new THREE.Mesh(mesh.geometry, material);
       caster.matrixAutoUpdate = caster.matrixWorldAutoUpdate = false;
       caster.frustumCulled = false;

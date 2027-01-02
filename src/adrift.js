@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { weave } from './flood.js';
-import { hangFrom } from './geometry.js';
+import { hangFrom, meshesOf } from './geometry.js';
 import { SHADES } from './interior.js';
 import { ROOMS } from './layout.js';
 import { HULL } from './weightless.js';
@@ -116,22 +116,44 @@ class Sheet extends Cloth {
   constructor(thing, pivot) {
     super({ ...thing, at: at(thing.at).toArray(), knots: thing.knots.map((knot) => at(knot).toArray()) }, pivot);
     const { columns } = this, [wide, deep] = thing.flat;
+    this.weave = thing.flat;
+    this.made = thing.name === 'loose_throw' ? 1 : -1;
     this.bunched = this.holds.slice();
     this.flat = this.threads.map(([p, q]) => Math.hypot((q % columns - p % columns) * wide, (Math.floor(q / columns) - Math.floor(p / columns)) * deep));
+    this.smooth();
+  }
+
+  /** Where every corner of the mesh goes once the folds too fine for the knots have fallen out of it. */
+  smooth() {
+    for (const { geometry } of meshesOf(this.pivot)) {
+      const { aRest, aWay } = geometry.attributes, flat = new Float32Array(aRest.count * 4), over = [], under = [];
+      for (let q = 0; q < aRest.count; q++) if (Math.abs(aWay.getZ(q)) > 0.7) (aWay.getZ(q) > 0 ? over : under).push(aRest.getZ(q));
+      const [top, bottom] = [over, under].map((face) => face.sort((a, b) => a - b)[face.length >> 1] ?? 0);
+      const single = under.length < over.length * 0.2;
+      for (let q = 0; q < aRest.count; q++) { const up = single || aWay.getZ(q) > 0; flat.set([...this.woven(geometry, q), up ? top : bottom, up ? 1 : -1], q * 4); }
+      geometry.setAttribute('aFlat', new THREE.BufferAttribute(flat, 4));
+    }
+  }
+
+  /** Where in the net of knots a corner of the mesh was woven. */
+  woven(geometry, q) {
+    const { uv } = geometry.attributes, { columns, rows } = this;
+    if (!uv.reach) { const box = new THREE.Box2(), spot = new THREE.Vector2(); for (let k = 0; k < uv.count; k++) box.expandByPoint(spot.fromBufferAttribute(uv, k)); uv.reach = box; }
+    const { min: low, max: high } = uv.reach, s = (uv.getX(q) - low.x) / (high.x - low.x), t = 1 - (uv.getY(q) - low.y) / (high.y - low.y);
+    return [s * (columns - 1), t * (rows - 1)];
   }
 
   /** Knots and corners are matched by where they are in the weave, which bunched cloth does not upset. */
   nearest(p, geometry, q) {
-    const { uv } = geometry.attributes, { columns, rows } = this;
-    if (!uv.reach) { const box = new THREE.Box2(), spot = new THREE.Vector2(); for (let k = 0; k < uv.count; k++) box.expandByPoint(spot.fromBufferAttribute(uv, k)); uv.reach = box; }
-    const { min: low, max: high } = uv.reach, s = (uv.getX(q) - low.x) / (high.x - low.x), t = 1 - (uv.getY(q) - low.y) / (high.y - low.y);
-    return Math.round(t * (rows - 1)) * columns + Math.round(s * (columns - 1));
+    const [i, j] = this.woven(geometry, q);
+    return Math.round(j) * this.columns + Math.round(i);
   }
 
   restore() {
     super.restore();
     if (this.bunched) this.holds.set(this.bunched);
-    this.sides?.fill(1);
+    this.uniforms.uSmooth.value = 0;
+    this.sides?.fill(this.made), this.beside?.fill(-1);
   }
 
   /** Moves a knot with hardly any speed for it to carry on with. */
@@ -148,7 +170,8 @@ class Sheet extends Cloth {
 
   /** Bunched cloth smooths itself out once nothing pulls on it. */
   relax() {
-    const { holds, flat } = this, share = STEP * 0.7;
+    const { holds, flat, uniforms: { uSmooth } } = this, share = STEP * 0.7;
+    uSmooth.value += (0.82 - uSmooth.value) * share;
     for (let t = 0; t < flat.length; t++) holds[3 * t] += (flat[t] - holds[3 * t]) * share;
   }
 
@@ -188,11 +211,13 @@ class Sheet extends Cloth {
 
   /** Keeps the knots out of the furniture, the guest and whatever floats among them. */
   settle(solids, guest, pull) {
-    const { now, before, present, thick } = this, gap = thick / 2 + 0.004, near = solids.filter(({ body, jarred }) => !jarred && this.about(body.translation(), 0.5));
+    const { now, before, present, thick } = this, one = new THREE.Vector3(), two = new THREE.Vector3(), out = new THREE.Vector3(), near = solids.filter(({ body, jarred }) => !jarred && this.about(body.translation(), 0.5));
     const cling = (a, hold) => { for (const c of [a, a + 1, a + 2]) before[c] += (now[c] - before[c]) * hold; };
     for (let k = 0; k < present.length; k++) {
       const a = k * 3;
       _spot.set(now[a], now[a + 1], now[a + 2]);
+      this.frame(k, one, two, out);
+      const gap = thick * (0.5 + 0.6 * Math.max(0, -out.y)) + 0.004;
       let met = enclose(_spot, gap, bedded) ? (pull ? 0.5 : 0.12) : 0;
       if (guest) {
         _near.set(guest.x, clamp(_spot.y, guest.low, guest.high), guest.z);
@@ -207,49 +232,163 @@ class Sheet extends Cloth {
         met = Math.max(met, 0.3);
       }
       if (!met) continue;
-      now[a] = _spot.x, now[a + 1] = _spot.y, now[a + 2] = _spot.z;
+      this.nudge(a, _spot.x - now[a], _spot.y - now[a + 1], _spot.z - now[a + 2]);
       cling(a, met);
     }
   }
 }
 
-/** Folds and sheets lie on one another instead of in one another, as near as they lay when the bed was made. */
-function apart(sheets, least) {
-  const size = 0.1, cells = new Map(), key = (i, j, k) => (i * 73856093) ^ (j * 19349663) ^ (k * 83492791);
-  for (const sheet of sheets) for (let k = 0; k < sheet.present.length; k++) {
+/** Folds lie on one another instead of in one another, as near as they lay when the bed was made. */
+function apart(sheet, wanted) {
+  const size = 0.1, least = Math.min(wanted, 0.72 * Math.min(...sheet.weave)), cells = new Map(), key = (i, j, k) => (i * 73856093) ^ (j * 19349663) ^ (k * 83492791);
+  for (let k = 0; k < sheet.present.length; k++) {
     const a = k * 3, { now, home } = sheet, i = Math.floor(now[a] / size), j = Math.floor(now[a + 1] / size), l = Math.floor(now[a + 2] / size);
-    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) for (let dl = -1; dl <= 1; dl++) for (const [other, b] of cells.get(key(i + di, j + dj, l + dl)) ?? []) {
-      const dx = now[a] - other.now[b], dy = now[a + 1] - other.now[b + 1], dz = now[a + 2] - other.now[b + 2], far = Math.hypot(dx, dy, dz);
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) for (let dl = -1; dl <= 1; dl++) for (const b of cells.get(key(i + di, j + dj, l + dl)) ?? []) {
+      const dx = now[a] - now[b], dy = now[a + 1] - now[b + 1], dz = now[a + 2] - now[b + 2], far = Math.hypot(dx, dy, dz);
       if (far > size || far < 1e-5) continue;
-      const room = Math.max(least, Math.min(size, Math.hypot(home[a] - other.home[b], home[a + 1] - other.home[b + 1], home[a + 2] - other.home[b + 2])));
+      const room = Math.max(least, Math.min(size, Math.hypot(home[a] - home[b], home[a + 1] - home[b + 1], home[a + 2] - home[b + 2])));
       if (far > room) continue;
       const push = (room - far) / far * 0.2;
-      sheet.nudge(a, dx * push, dy * push, dz * push), other.nudge(b, -dx * push, -dy * push, -dz * push);
+      sheet.nudge(a, dx * push, dy * push, dz * push), sheet.nudge(b, -dx * push, -dy * push, -dz * push);
     }
     const cell = key(i, j, l);
-    if (cells.has(cell)) cells.get(cell).push([sheet, a]);
-    else cells.set(cell, [[sheet, a]]);
+    if (cells.has(cell)) cells.get(cell).push(a);
+    else cells.set(cell, [a]);
   }
 }
 
-/** A blanket stays on the side of a thick quilt that it is on. */
-function layer(blanket, quilt) {
-  const one = new THREE.Vector3(), two = new THREE.Vector3(), out = new THREE.Vector3(), { now, present } = blanket, span = 0.16;
-  blanket.sides ??= new Int8Array(present.length).fill(1);
-  const most = Math.sign(blanket.sides.reduce((sum, side) => sum + side, 0)) || 1;
-  for (let k = 0; k < present.length; k++) if (blanket.sides[k]) blanket.sides[k] = most;
-  for (let k = 0; k < present.length; k++) {
-    const a = k * 3;
-    let b = -1, least = span * span;
-    for (let q = 0; q < quilt.now.length; q += 3) { const far = (quilt.now[q] - now[a]) ** 2 + (quilt.now[q + 1] - now[a + 1]) ** 2 + (quilt.now[q + 2] - now[a + 2]) ** 2; if (far < least) least = far, b = q; }
-    if (b < 0) { blanket.sides[k] = 0; continue; }
-    quilt.frame(b / 3, one, two, out);
-    const off = (now[a] - quilt.now[b]) * out.x + (now[a + 1] - quilt.now[b + 1]) * out.y + (now[a + 2] - quilt.now[b + 2]) * out.z, side = (blanket.sides[k] ||= off > quilt.thick / 2 ? 1 : -1);
-    const deep = (side > 0 ? quilt.thick + 0.022 : 0.03) - off * side;
+const CLEAR = 0.012, SPAN = 0.16, near_ = { off: 0, x: 0, y: 0, z: 0, corners: [0, 0, 0], shares: [0, 0, 0] };
+
+/** Where on the cloth about knot `b` a spot is straight out from, or nothing if it is out past the edge. */
+function over(cloth, b, x, y, z) {
+  const { now, columns, rows } = cloth, i = b % columns, j = Math.floor(b / columns);
+  let least = SPAN, found = null;
+  for (let dj = -1; dj < 1; dj++) for (let di = -1; di < 1; di++) {
+    const u = i + di, v = j + dj;
+    if (u < 0 || v < 0 || u + 1 >= columns || v + 1 >= rows) continue;
+    const k = v * columns + u;
+    for (let half = 0; half < 2; half++) {
+      const p = k * 3, q = (half ? k + columns + 1 : k + 1) * 3, r = (half ? k + columns : k + columns + 1) * 3;
+      const ax = now[q] - now[p], ay = now[q + 1] - now[p + 1], az = now[q + 2] - now[p + 2], bx = now[r] - now[p], by = now[r + 1] - now[p + 1], bz = now[r + 2] - now[p + 2], sx = x - now[p], sy = y - now[p + 1], sz = z - now[p + 2];
+      let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+      const long = Math.hypot(nx, ny, nz);
+      if (long < 1e-8) continue;
+      nx /= long, ny /= long, nz /= long;
+      const off = sx * nx + sy * ny + sz * nz;
+      if (Math.abs(off) >= least) continue;
+      const s = ((sy * bz - sz * by) * nx + (sz * bx - sx * bz) * ny + (sx * by - sy * bx) * nz) / long, t = ((ay * sz - az * sy) * nx + (az * sx - ax * sz) * ny + (ax * sy - ay * sx) * nz) / long;
+      if (s < -0.04 || t < -0.04 || s + t > 1.04) continue;
+      least = Math.abs(off), found = near_;
+      Object.assign(near_, { off, x: nx, y: ny, z: nz });
+      near_.corners[0] = p, near_.corners[1] = q, near_.corners[2] = r, near_.shares[0] = 1 - s - t, near_.shares[1] = s, near_.shares[2] = t;
+    }
+  }
+  return found;
+}
+
+const corner = (cloth, k, into) => into.fromArray(cloth.now, k * 3);
+const [_p, _q, _a, _b, _c, _e, _u, _v, _n, _m, _r, _g, _in] = Array.from({ length: 13 }, () => new THREE.Vector3());
+
+/** How far along the thread from `_p` by `_e` it goes through the triangle `_a`, `_b`, `_c`, if it does; leaves the way the triangle faces in `_n`. */
+function pierced() {
+  _n.crossVectors(_u.subVectors(_b, _a), _v.subVectors(_c, _a));
+  const along = _n.dot(_e);
+  if (Math.abs(along) < 1e-10) return null;
+  const t = _n.dot(_in.subVectors(_a, _p)) / along;
+  if (t < 0 || t > 1) return null;
+  _in.copy(_p).addScaledVector(_e, t).sub(_a);
+  const whole = _n.lengthSq(), s = _m.crossVectors(_in, _v).dot(_n) / whole, r = _m.crossVectors(_u, _in).dot(_n) / whole;
+  if (s < 0 || r < 0 || s + r > 1) return null;
+  _n.normalize();
+  return [t, s, r];
+}
+
+/** Draws two cloths that cut through each other apart, by the way that shortens the cut: Volino and Magnenat-Thalmann, "Resolving surface collisions through intersection contour minimization", 2006. */
+function untangle(cloth, other, act) {
+  const { now, columns, rows, beside } = cloth, wide = other.columns, quads = [];
+  let cuts = 0;
+  if (!beside.some((b) => b >= 0)) return cuts;
+  for (let j = 0; j + 1 < other.rows; j++) for (let i = 0; i + 1 < wide; i++) {
+    const k = j * wide + i;
+    if (other.beside[k] < 0 && other.beside[k + 1] < 0 && other.beside[k + wide] < 0 && other.beside[k + wide + 1] < 0) continue;
+    const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity, k];
+    for (const c of [k, k + 1, k + wide, k + wide + 1]) for (let axis = 0; axis < 3; axis++) { const at = other.now[c * 3 + axis]; if (at < box[axis]) box[axis] = at; if (at > box[axis + 3]) box[axis + 3] = at; }
+    quads.push(box);
+  }
+  for (let k = 0; k < beside.length; k++) for (let down = 0; down < 2; down++) {
+    const i = k % columns, j = (k - i) / columns;
+    if (down ? j + 1 >= rows : i + 1 >= columns) continue;
+    const to = down ? k + columns : k + 1, p = k * 3, q = to * 3;
+    if (beside[k] < 0 && beside[to] < 0) continue;
+    for (const box of quads) {
+      if (Math.max(now[p], now[q]) < box[0] || Math.min(now[p], now[q]) > box[3] || Math.max(now[p + 1], now[q + 1]) < box[1] || Math.min(now[p + 1], now[q + 1]) > box[4] || Math.max(now[p + 2], now[q + 2]) < box[2] || Math.min(now[p + 2], now[q + 2]) > box[5]) continue;
+      for (const [b, c] of [[1, wide + 1], [wide + 1, wide]]) {
+        corner(cloth, k, _p), corner(cloth, to, _q), _e.subVectors(_q, _p);
+        const face = [box[6], box[6] + b, box[6] + c];
+        corner(other, face[0], _a), corner(other, face[1], _b), corner(other, face[2], _c);
+        const cut = pierced();
+        if (!cut) continue;
+        cuts++;
+        if (!act) continue;
+        cloth.caught[k] = cloth.caught[to] = 1;
+        for (const f of face) other.caught[f] = 1;
+        const long = _e.length(), steep = _e.divideScalar(long).dot(_n), [t, s, r] = cut;
+        _g.set(0, 0, 0);
+        for (const third of down ? [i > 0 && k - 1, i + 1 < columns && k + 1] : [j > 0 && k - columns, j + 1 < rows && k + columns]) {
+          if (third === false) continue;
+          corner(cloth, third, _in).sub(_p), _in.addScaledVector(_e, -_in.dot(_e));
+          _r.crossVectors(_n, _m.crossVectors(_e, _in)).normalize();
+          if (_r.dot(_in) < 0) _r.negate();
+          _g.add(_r).addScaledVector(_n, (-2 * _e.dot(_r)) / (Math.abs(steep) < 0.1 ? 0.1 * Math.sign(steep || 1) : steep));
+        }
+        _g.multiplyScalar(0.006 / Math.sqrt(_g.lengthSq() + 0.05));
+        cloth.nudge(p, _g.x * (1 - t), _g.y * (1 - t), _g.z * (1 - t)), cloth.nudge(q, _g.x * t, _g.y * t, _g.z * t);
+        [1 - s - r, s, r].forEach((share, at) => other.nudge(face[at] * 3, -_g.x * share, -_g.y * share, -_g.z * share));
+      }
+    }
+  }
+  return cuts;
+}
+
+/** Finds the knot of each of two cloths that is nearest to each knot of the other, and forgets which side a knot was on once it has moved elsewhere. */
+function meet(one, two) {
+  for (const cloth of [one, two]) {
+    const count = cloth.present.length;
+    cloth.sides ??= new Int8Array(count).fill(cloth.made), cloth.caught ??= new Uint8Array(count), cloth.beside ??= new Int16Array(count).fill(-1), cloth.was ??= new Int16Array(count), cloth.least ??= new Float32Array(count);
+    cloth.was.set(cloth.beside), cloth.beside.fill(-1), cloth.least.fill(SPAN * SPAN), cloth.caught.fill(0);
+  }
+  const a = one.now, b = two.now;
+  for (let k = 0, p = 0; p < a.length; k++, p += 3) {
+    const x = a[p], y = a[p + 1], z = a[p + 2];
+    for (let l = 0, q = 0; q < b.length; l++, q += 3) {
+      const dx = b[q] - x, dz = b[q + 2] - z;
+      if (dx > SPAN || dx < -SPAN || dz > SPAN || dz < -SPAN) continue;
+      const far = dx * dx + (b[q + 1] - y) ** 2 + dz * dz;
+      if (far < one.least[k]) one.least[k] = far, one.beside[k] = l;
+      if (far < two.least[l]) two.least[l] = far, two.beside[l] = k;
+    }
+  }
+  for (const [cloth, { columns }] of [[one, two], [two, one]]) for (let k = 0; k < cloth.beside.length; k++) {
+    const b = cloth.beside[k], a = cloth.was[k];
+    if (b < 0 || (a >= 0 && Math.abs(a % columns - b % columns) + Math.abs(Math.floor(a / columns) - Math.floor(b / columns)) > 4)) cloth.sides[k] = 0;
+  }
+}
+
+/** Keeps the knots of one cloth on the side they are on of the surface of another, folded or not. */
+function layer(cloth, other, rounds) {
+  const { now, sides, beside: nearest, caught } = cloth, count = nearest.length, one = new THREE.Vector3(), two = new THREE.Vector3(), out = new THREE.Vector3();
+  for (let k = 0; k < count; k++) if (caught[k]) sides[k] = 0;
+  for (let round = 0; round < rounds; round++) for (let k = 0; k < count; k++) {
+    if (nearest[k] < 0 || caught[k]) continue;
+    const a = k * 3, met = over(other, nearest[k], now[a], now[a + 1], now[a + 2]);
+    if (!met) { sides[k] = 0; continue; }
+    const side = (sides[k] ||= met.off > 0 ? 1 : -1);
+    cloth.frame(k, one, two, out);
+    const faces = out.x * met.x + out.y * met.y + out.z * met.z, deep = (side > 0 ? other.thick : 0) + (faces * side < 0 ? cloth.thick : 0) + CLEAR - met.off * side;
     if (deep <= 0) continue;
-    const push = Math.min(deep, 0.02) * 0.5 * side;
-    blanket.nudge(a, out.x * push, out.y * push, out.z * push);
-    for (const q of quilt.round(b / 3)) quilt.nudge(q, -out.x * push, -out.y * push, -out.z * push);
+    const push = Math.min(deep, 0.03) * 0.45 * side, { x, y, z, corners, shares } = met;
+    cloth.nudge(a, x * push, y * push, z * push);
+    for (let c = 0; c < 3; c++) other.nudge(corners[c], -x * push * shares[c] * 1.5, -y * push * shares[c] * 1.5, -z * push * shares[c] * 1.5);
   }
 }
 
@@ -297,17 +436,19 @@ export class Adrift {
     this.heavy = on;
     this.asleep = false;
     if (on) return;
-    const early = { throw: 0, cushion: 0.25, pillow: 0.7, duvet: 0.5 };
+    const early = { throw: 0, cushion: 0.25, pillow: 0.7 };
     for (const thing of [...this.solids, ...this.sheets]) {
       const kind = Object.keys(early).find((name) => thing.name.includes(name));
       if (!this.loose) thing.due = early[kind] !== undefined ? early[kind] + 0.15 * Math.random() : 1.1 * Math.random();
       else thing.due = 0.4 * Math.random();
     }
+    this.quilt.due = this.blanket.due;
     if (!this.loose) this.released = time;
     this.loose = true;
   }
 
   restore() {
+    this.parted = false;
     for (const thing of [...this.solids, ...this.sheets]) thing.restore();
     for (const solid of this.solids) solid.mingle(false);
     Object.assign(this, { loose: false, asleep: true, mingling: false, owed: 0 });
@@ -361,8 +502,11 @@ export class Adrift {
     const waking = this.sheets.filter(({ loose, still }) => loose && still < 0.7);
     for (const sheet of waking) sheet.drift(time, this.pull);
     if (!waking.length) return;
-    apart(waking, 0.085 * smoothstep(time - this.released, 1, 5));
-    layer(this.blanket, this.quilt);
+    for (const sheet of waking) apart(sheet, 0.085 * smoothstep(time - this.released, 1, 5));
+    meet(this.blanket, this.quilt);
+    const cuts = untangle(this.blanket, this.quilt, this.parted) + untangle(this.quilt, this.blanket, this.parted);
+    this.parted ||= !cuts;
+    layer(this.blanket, this.quilt, 2), layer(this.quilt, this.blanket, 2);
     for (const sheet of waking) sheet.settle(this.solids, this.guest, this.pull);
   }
 

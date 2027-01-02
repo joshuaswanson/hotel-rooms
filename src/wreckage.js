@@ -209,7 +209,7 @@ export class Cloth {
     this.ends = Uint16Array.from(this.threads.flatMap(([p, q]) => [p * 3, q * 3])), this.holds = Float32Array.from(this.threads.flatMap(([, , long, hold]) => [long, hold, Math.max(hold, 0.6)]));
     this.spacing = this.threads[0][2];
     this.picture = new THREE.DataTexture(new Float32Array(columns * rows * 3 * 4), columns, rows * 3, THREE.RGBAFormat, THREE.FloatType);
-    this.uniforms = { uKnots: { value: this.picture }, uRows: { value: rows } };
+    this.uniforms = { uKnots: { value: this.picture }, uRows: { value: rows }, uSmooth: { value: 0 } };
     pivot.position.set(...at);
     this.restore();
     this.hang();
