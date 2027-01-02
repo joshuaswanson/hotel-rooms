@@ -50,7 +50,7 @@ const lights = (name, kinds) => Object.fromEntries(kinds.map((kind) => [`${name}
 
 const FILES = {
   space: {
-    space: model('space'), reef: sharedModel('reef'), ...lights('space', ['lamps', 'window']), boxes: colliders('space', 'space'),
+    space: model('space'), reef: sharedModel('reef'), facts: json('/world/space.facts.json'), engine, ...lights('space', ['lamps', 'window', 'bare']), boxes: colliders('space', 'space'),
     stars: image('/sky/stars.jpg', { srgb: true, repeat: true }), giant: image('/sky/giant.jpg', { repeat: true }), ring: image('/sky/ring.png'), moon: image('/sky/moon.jpg'),
   },
   ocean: {
@@ -148,7 +148,7 @@ const FILES = {
 /** Interiors come first in each list; a second one is the part of the world outdoors that has baked light. */
 const LIGHTING = {
   space: (files) => ({
-    space: { box: ROOMS.space, probe: ROOMS.space.probe, lamps: files.space_lamps, window: files.space_window, lampGain: 0.55, windowGain: 1.05, leaf: [0.12, 0.13, 0.15] },
+    space: { box: ROOMS.space, probe: ROOMS.space.probe, lamps: files.space_lamps, window: files.space_window, bare: files.space_bare, lampGain: 0.55, windowGain: 1.05, leaf: [0.12, 0.13, 0.15] },
   }),
   ocean: (files) => ({
     ocean: { box: ROOMS.ocean, probe: ROOMS.ocean.probe, lamps: files.ocean_lamps, window: files.ocean_window, lampGain: 1.7, windowGain: 0.95, caustic: true, typical: 0.05, leaf: [0.09, 0.08, 0.06] },
@@ -244,7 +244,7 @@ const LIGHTING = {
 const WORLDS = {
   space(files, audio, interiors) {
     const asteroid = files.reef.getObjectByName('asteroid');
-    return new Space({ textures: files, asteroid: asteroid.isMesh ? asteroid : asteroid.children[0], interior: interiors.space, sounds: audio });
+    return new Space({ suite: files.space, facts: files.facts, textures: files, asteroid: asteroid.isMesh ? asteroid : asteroid.children[0], interior: interiors.space, sounds: audio });
   },
   ocean: (files) => new Ocean({ creatures: files.creatures, reef: files.reef, textures: files }),
   treehouse: (files, audio, interiors) => new Jungle({ treehouse: files.treehouse, canopy: files.canopy, station: files.station, plants: files.plants, placements: files.placements, textures: files, layers: files.layers, facts: files.facts, interiors, night: interiors.station.flood.uniforms, sounds: audio }),

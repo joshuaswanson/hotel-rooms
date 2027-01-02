@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Adrift } from './adrift.js';
 import { GravityLever } from './gravity.js';
 import { HANDHELD } from './handheld.js';
 import { ROOMS } from './layout.js';
@@ -169,13 +170,12 @@ const rockMaterial = (map) =>
   });
 
 export class Space {
-  constructor({ textures, asteroid, interior, sounds }) {
+  constructor({ suite, facts, textures, asteroid, interior, sounds }) {
     this.group = new THREE.Group();
     this.afloat = new Weightless();
-    this.lever = new GravityLever({ interior, sounds, onThrow: (on) => (cabin.gravity = on ? 1 : 0) });
-    cabin.gravity = 1;
+    this.lever = new GravityLever({ cabin: suite, facts: facts.lever, sounds, onThrow: (on) => this.adrift.weigh(on, this.last ?? 0) });
+    this.adrift = new Adrift({ cabin: suite, group: this.group, facts, interior, sounds });
     this.partitions = [this.lever];
-    this.group.add(this.lever.group);
     this.sky = new THREE.Group();
     this.group.add(this.sky);
     const dome = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 32, Math.PI / 2, Math.PI), nebula(textures.stars));
@@ -251,8 +251,11 @@ export class Space {
   }
 
   update(time, camera) {
-    this.lever.update(Math.min(Math.max(time - (this.last ?? time), 0), 0.1));
+    const delta = Math.min(Math.max(time - (this.last ?? time), 0), 0.1);
     this.last = time;
+    this.lever.update(delta);
+    this.adrift.update(delta, time, camera, this.weightless(camera));
+    Object.assign(cabin, { gravity: this.adrift.pull, on: this.lever.on });
     this.sky.position.copy(camera);
     this.sky.updateMatrixWorld(true);
     this.planet.material.uniforms.uTime.value = time;

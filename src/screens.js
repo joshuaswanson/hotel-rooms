@@ -6,13 +6,14 @@ const DIM = '#2d6f8a';
 const WARM = '#ffb057';
 const NUMBER = Object.keys(GUESTS).find((number) => GUESTS[number] === 'space');
 
-export const cabin = { gravity: 1 };
+export const cabin = { gravity: 1, on: true };
 
 const PAINTERS = {
   screen_orbit: { size: [1024, 576], paint: paintOrbit },
   screen_systems: { size: [640, 512], paint: paintSystems },
   screen_comms: { size: [640, 512], paint: paintComms },
   screen_status: { size: [600, 400], paint: paintStatus },
+  screen_gravity: { size: [1040, 768], paint: paintGravity },
 };
 
 function frame(g, w, h, title) {
@@ -136,6 +137,37 @@ function paintComms(g, w, h, t) {
     g.fillStyle = k % 9 === 0 ? WARM : DIM;
     g.fillRect(30 + k * 10, 440 - level / 2, 5, level);
   }
+}
+
+/** Lies under the lever, which stands up through the middle of it. */
+function paintGravity(g, w, h) {
+  const { on, gravity } = cabin, ground = g.createRadialGradient(w / 2, h / 2, 60, w / 2, h / 2, 620);
+  ground.addColorStop(0, '#0a151b'), ground.addColorStop(1, '#03070a');
+  g.fillStyle = ground;
+  g.fillRect(0, 0, w, h);
+  for (const [label, y, lit, colour] of [['ON', 176, on, '#58ff9a'], ['OFF', 592, !on, '#ffb057']]) {
+    g.fillStyle = lit ? colour : '#16222a';
+    g.beginPath(), g.roundRect(44, y - 92, 290, 184, 20), g.fill();
+    g.fillStyle = lit ? '#04110a' : '#3d5361';
+    Object.assign(g, { textAlign: 'center', textBaseline: 'middle', font: '700 112px "Helvetica Neue", Arial' });
+    g.fillText(label, 189, y + 8);
+  }
+  g.strokeStyle = on ? '#58ff9a' : '#ffb057', g.lineWidth = 7, g.lineCap = g.lineJoin = 'round';
+  const tip = on ? 92 : h - 92, way = on ? 1 : -1;
+  g.beginPath(), g.moveTo(w / 2 - 34, tip + 30 * way), g.lineTo(w / 2, tip), g.lineTo(w / 2 + 34, tip + 30 * way), g.stroke();
+  for (let k = 0; k <= 20; k++) {
+    const level = k / 20, y = 640 - 512 * level, long = k % 5 ? 26 : 54;
+    g.fillStyle = level <= gravity + 0.01 && gravity > 0.01 ? '#58ff9a' : '#29404d';
+    g.fillRect(950 - long, y - 4, long, 8);
+  }
+  const mark = 640 - 512 * gravity;
+  g.fillStyle = '#eaf4ff';
+  g.beginPath(), g.moveTo(962, mark), g.lineTo(1004, mark - 22), g.lineTo(1004, mark + 22), g.fill();
+  Object.assign(g, { textAlign: 'right', textBaseline: 'middle', font: '600 88px "Helvetica Neue", Arial' });
+  g.fillText(gravity.toFixed(1), 872, h / 2 - 8);
+  g.fillStyle = '#7fa0b3', g.font = '600 52px "Helvetica Neue", Arial';
+  g.fillText('g', 872, h / 2 + 70);
+  Object.assign(g, { textAlign: 'left', textBaseline: 'alphabetic', lineCap: 'butt', lineJoin: 'miter' });
 }
 
 function paintStatus(g, w, h, t) {

@@ -499,7 +499,7 @@ def bake(name: str, objects, resolution: int, samples: int, groups, absent=("", 
         gone = [o for o in absent[1] if not o.hide_render] if group == absent[0] else []
         for obj in gone:
             obj.hide_render = True
-        for source, passes in sources:
+        for source, passes, *share in sources:
             set_group(source)
             image.generated_color = (0, 0, 0, 0)
             present = [o for o in objects if o not in gone]
@@ -516,7 +516,7 @@ def bake(name: str, objects, resolution: int, samples: int, groups, absent=("", 
             layer = np.empty(resolution * resolution * 4, np.float32)
             image.pixels.foreach_get(layer)
             layer = layer.reshape(resolution, resolution, 4)
-            pixels[..., :3] += layer[..., :3]
+            pixels[..., :3] += layer[..., :3] * (share[0] if share else 1)
             pixels[..., 3] = layer[..., 3]
         for obj in gone:
             obj.hide_render = False
@@ -553,7 +553,7 @@ def preview(name: str, views, samples: int = 48) -> None:
 def finish(name: str, dynamic=(), root: Matrix | None = None, resolution: int = 3072, samples: int = 128, groups=("lamps",), views=(), ground=None, detail=(), flat=("sand", 1024), absent=("", "-")) -> None:
     """`dynamic` objects keep their own nodes and origins; everything else merges by material.
 
-    `groups` are light layers: a name, or a name with the (source, passes) that add up to it.
+    `groups` are light layers: a name, or a name with the (source, passes) that add up to it, each with its share if that is not all of it.
     `detail` pairs a material pattern with how much finer or coarser its light map should be.
     `ground` is lit from the same scene into its own flat map, `flat` by name and size, and is not exported.
     A `shy` object is lit where it stands but casts nothing on the rest, as it may well be somewhere else.

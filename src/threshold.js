@@ -23,7 +23,7 @@ export class Threshold {
   apart(door, source) {
     if (!this.doors.has(door)) this.doors.set(door, { room: FLOORS.flatMap(doorsOf).find(({ number }) => door.name.startsWith(`door_${number}`))?.room, planes: EDGES.map(() => new THREE.Plane(new THREE.Vector3(), 1)), paints: new Map() });
     const { planes, paints } = this.doors.get(door);
-    if (!paints.has(source)) paints.set(source, this.interior.twin(source, Object.assign(source.clone(), { onBeforeCompile: source.onBeforeCompile, customProgramCacheKey: source.customProgramCacheKey, clippingPlanes: planes })));
+    if (!paints.has(source)) paints.set(source, this.interior.twin(source, Object.assign(source.clone(), { defines: { ...source.defines }, onBeforeCompile: source.onBeforeCompile, customProgramCacheKey: source.customProgramCacheKey, clippingPlanes: planes })));
     return paints.get(source);
   }
 

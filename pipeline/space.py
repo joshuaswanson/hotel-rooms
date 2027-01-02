@@ -1,11 +1,15 @@
 """Orbital suite. Built with the doorway at the origin and the panorama window at +X."""
 
+import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from bake import finish
+from bake import WORLD, finish
 from kit import *
+from loose import NAME, adrift, cloth, known, let_go, made_since
+from space_chair import pilot_seat
+from space_console import Deck
 
 DEPTH, HALF, HEIGHT = 8.0, 3.5, 2.95
 SLOPE_U = 6.5
@@ -26,6 +30,7 @@ hexfloor = material("hexfloor", scan="hexfloor", tile=1.1, mapping="world", bump
 pad = material("whitepad", scan="whitepad", tile=0.8, bump=0.7)
 wool = material("blanket", scan="blanket", tile=0.35)
 greywool = material("greywool", scan="greywool", tile=0.35)
+WEAVE = 0.35
 linen = material("linen", scan="linen", tile=0.4)
 strip = material("led_cool", (1, 1, 1), 0.4, glow=(0.62, 0.8, 1.0), power=9)
 warm = material("led_warm", (1, 1, 1), 0.4, glow=(1.0, 0.56, 0.24), power=9)
@@ -136,8 +141,8 @@ span(DEPTH - 0.6, -3.1, 0, DEPTH - 0.02, 3.1, 0.34, smooth, bevel=0.02, segments
 span(DEPTH - 0.605, -3.0, 0.05, DEPTH - 0.59, 3.0, 0.065, warm, bevel=0.002)
 for v in (-2.05, 0, 2.05):
     cushion((0.55, 2.0, 0.13), (DEPTH - 0.32, v, 0.405), pad, puff=0.35, wrinkle=0.004, resolution=26, seed=v)
-cushion((0.4, 0.5, 0.16), (DEPTH - 0.17, 2.56, 0.66), wool, rot=(0, -70, 6), puff=0.75, seed=2)
-cushion((0.36, 0.44, 0.15), (DEPTH - 0.18, 2.03, 0.64), greywool, rot=(0, -67, -7), puff=0.75, seed=5)
+let_go("bolster0", [[cushion((0.4, 0.5, 0.16), (DEPTH - 0.17, 2.56, 0.66), wool, rot=(0, -70, 6), puff=0.75, seed=2)]], 0.5, 1)
+let_go("bolster1", [[cushion((0.36, 0.44, 0.15), (DEPTH - 0.18, 2.03, 0.64), greywool, rot=(0, -67, -7), puff=0.75, seed=5)]], 0.45, 1)
 
 # Floor lines and mat ----------------------------------------------------------
 for side in (-1, 1):
@@ -207,11 +212,27 @@ for direction in (-1, 1):
     span(BED_U + direction * (bed_half + 0.05), 1.32, 0.075, BED_U + direction * (bed_half + 0.07), 3.3, 0.088, warm, bevel=0.002)
 mattress = cushion((2.0, 2.02, 0.24), (BED_U, 2.35, 0.41), linen, puff=0.12, wrinkle=0.003, resolution=30)
 collider(BED_U - bed_half - 0.14, 1.23, BED_U + bed_half + 0.14, 3.5)
+
+
+def woven(name, sheet, width, depth, columns, rows, thick):
+    """Lets go of a sheet that has been draped, by a net of knots taken from where it settled."""
+    nx, ny = int(width / 0.028), int(depth / 0.028)
+    spots = [sheet.matrix_world @ v.co for v in sheet.data.vertices]
+    layer = sheet.data.uv_layers.new(name="UVMap")
+    for loop in sheet.data.loops:
+        layer.data[loop.index].uv = (loop.vertex_index % (nx + 1) * 0.028 / WEAVE, loop.vertex_index // (nx + 1) * 0.028 / WEAVE)
+    sheet["keep_uv"] = True
+    cloth(name, [sheet], lambda s, t: spots[round(t * ny) * (nx + 1) + round(s * nx)], columns, rows, thick=thick)
+    known[-1]["flat"] = [width / columns, depth / rows]
+
+
 duvet = drape(2.35, 1.5, (BED_U, 1.86, 0.6), [mattress], greywool, frames=38, thickness=0.05, wrinkle=0.06)
 throw = drape(2.3, 0.62, (BED_U, 1.62, 0.72), [duvet], wool, frames=30, thickness=0.012, wrinkle=0.03)
+woven("duvet", duvet, 2.35, 1.5, 20, 13, 0.05)
+woven("throw", throw, 2.3, 0.62, 22, 6, 0.014)
 for index, u in enumerate((-0.5, 0.5)):
-    cushion((0.76, 0.46, 0.2), (BED_U + u, 3.02, 0.63), linen, rot=(24, 0, 3 - index * 7), puff=0.8, wrinkle=0.014, seed=index + 1)
-    cushion((0.6, 0.36, 0.17), (BED_U + u * 0.98, 2.76, 0.66), greywool if index else wool, rot=(38, 0, -4 + index * 9), puff=0.8, wrinkle=0.012, seed=index + 7)
+    let_go(f"pillow{index}", [[cushion((0.76, 0.46, 0.2), (BED_U + u, 3.02, 0.63), linen, rot=(24, 0, 3 - index * 7), puff=0.8, wrinkle=0.014, seed=index + 1)]], 0.8, 1)
+    let_go(f"cushion{index}", [[cushion((0.6, 0.36, 0.17), (BED_U + u * 0.98, 2.76, 0.66), greywool if index else wool, rot=(38, 0, -4 + index * 9), puff=0.8, wrinkle=0.012, seed=index + 7)]], 0.5, 1)
 head = along_wall(1, BED_U, 1.02)
 quilt(2.2, 0.98, head @ Matrix.Translation((0, 0.06, 0.05)), pad, cell=0.245, depth=0.05)
 plate(rounded(2.5, 1.28, 0.2), 0.12, head @ Matrix.Translation((0, 0.06, 0.05)), smooth, holes=[rounded(2.2, 0.98, 0.1)], bevel=0.02)
@@ -228,48 +249,37 @@ for direction in (-1, 1):
 
 # Flight desk on the -V side ---------------------------------------------------------
 DESK_U = 4.2
-plate([(0, 0), (0.74, 0), (0.74, 0.66), (0.98, 0.74), (0.98, 0.79), (0.42, 0.79), (0.3, 1.02), (0, 1.02)], 2.5, Matrix.Translation((DESK_U, -3.42, 0)) @ Matrix(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1))), smooth, bevel=0.015)
+deck = Deck(DESK_U, smooth, graphite, alloy, darkmetal, orange, rubber, clear)
+deck.body()
+handle, handle_pivot, handle_grip = deck.gravity()
 span(DESK_U - 1.2, -2.675, 0.04, DESK_U + 1.2, -2.66, 0.6, graphite, bevel=0.004)
 span(DESK_U - 1.22, -2.62, 0.655, DESK_U + 1.22, -2.6, 0.668, strip, bevel=0.002)
 collider(DESK_U - 1.27, -3.5, DESK_U + 1.27, -2.44)
-slope_base = Matrix.Translation((DESK_U, -3.06, 0.905)) @ Matrix(((-1, 0, 0, 0), (0, -0.463, 0.886, 0), (0, 0.886, 0.463, 0), (0, 0, 0, 1)))
-plate(rounded(2.36, 0.22, 0.02), 0.012, slope_base @ Matrix.Translation((0, 0, 0.004)), graphite, bevel=0.003)
-rng = random.Random(12)
-for k in range(46):
-    x = -1.1 + k * 0.049
-    if 14 < k < 20 or 30 < k < 35:
-        continue
-    for row, y in enumerate((-0.065, -0.01, 0.055)):
-        spot = slope_base @ Matrix.Translation((x, y, 0.012))
-        kind = rng.random()
-        if row == 2 and kind < 0.5:
-            cap = cylinder(0.013, 0.02, (0, 0, 0), alloy, segments=20)
-            cap.matrix_world = spot @ Matrix.Translation((0, 0, 0.008))
-        elif row == 1 and k % 3 == 0:
-            lever = cylinder(0.003, 0.03, (0, 0, 0), alloy, segments=10)
-            lever.matrix_world = spot @ Matrix.Rotation(math.radians(rng.choice((-22, 22))), 4, "X") @ Matrix.Translation((0, 0, 0.014))
-        else:
-            key = box((0.034, 0.026, 0.01), (0, 0, 0), rng.choice((rubber, rubber, smooth, smooth, orange, amber, green, strip, red)), bevel=0.003)
-            key.matrix_world = spot @ Matrix.Translation((0, 0, 0.004))
-for x in (-0.31, 0.49):
-    dial = lathe([(0, 0.004), (0.045, 0.004), (0.047, 0.016), (0.058, 0.016), (0.06, 0)], (0, 0, 0), alloy)
-    dial.matrix_world = slope_base @ Matrix.Translation((x + 0.03, 0, 0.01))
 screen("screen_orbit", -1, DESK_U, 1.42, 1.0, 0.56, tilt=-7, proud=0.14)
 screen("screen_systems", -1, DESK_U - 0.93, 1.4, 0.62, 0.5, tilt=-7, proud=0.14)
 screen("screen_comms", -1, DESK_U + 0.93, 1.4, 0.62, 0.5, tilt=-7, proud=0.14)
 for u in (-0.93, 0, 0.93):
-    cylinder(0.03, 0.14, (DESK_U + u, -3.43, 1.41), darkmetal, rot=(90, 0, 0))
-keyboard = (DESK_U - 0.05, -2.72, 0.79)
+    cylinder(0.03, 0.085, (DESK_U + u, -3.4575, 1.41), darkmetal, rot=(90, 0, 0))
+keyboard = (DESK_U, -2.565, 0.79)
 span(keyboard[0] - 0.22, keyboard[1] - 0.075, 0.79, keyboard[0] + 0.22, keyboard[1] + 0.075, 0.802, graphite, bevel=0.005)
 for row in range(5):
     for column in range(15):
         box((0.023, 0.021, 0.008), (keyboard[0] - 0.196 + column * 0.028, keyboard[1] - 0.052 + row * 0.026, 0.804), smooth if 1 < column < 13 else rubber, bevel=0.003, segments=1)
-lathe([(0, 0), (0.036, 0), (0.04, 0.004), (0.04, 0.085), (0.037, 0.088), (0.036, 0.01), (0, 0.008)], (DESK_U + 0.6, -2.68, 0.79), orange)
-torus(0.024, 0.005, (DESK_U + 0.645, -2.68, 0.835), orange, rot=(90, 0, 0), segments=28, sides=8)
-span(DESK_U - 0.78, -2.86, 0.79, DESK_U - 0.56, -2.56, 0.8, linen, bevel=0.002)
-span(DESK_U - 0.775, -2.855, 0.8, DESK_U - 0.565, -2.565, 0.812, orange, bevel=0.003)
-scanned("mid_century_lounge_chair", (DESK_U + 0.1, -1.72, 0), (0, 0, 148), 0.95)
-collider(DESK_U - 0.28, -2.1, DESK_U + 0.48, -1.35)
+before = set(bpy.data.objects)
+lathe([(0, 0), (0.036, 0), (0.04, 0.004), (0.04, 0.085), (0.037, 0.088), (0.036, 0.01), (0, 0.008)], (DESK_U + 0.52, -2.56, 0.79), orange)
+torus(0.024, 0.005, (DESK_U + 0.565, -2.56, 0.835), orange, rot=(90, 0, 0), segments=28, sides=8)
+let_go("mug", [made_since(before)], 0.35, 1)
+before = set(bpy.data.objects)
+span(DESK_U - 0.66, -2.665, 0.79, DESK_U - 0.37, -2.465, 0.8, linen, bevel=0.002)
+span(DESK_U - 0.665, -2.67, 0.8, DESK_U - 0.365, -2.46, 0.812, orange, bevel=0.003)
+let_go("logbook", [made_since(before)], 0.5, 1)
+for k, (u, tint) in enumerate(((-0.33, alloy), (0.68, graphite))):
+    before = set(bpy.data.objects)
+    lathe([(0, -0.072), (0.0014, -0.066), (0.0042, -0.056), (0.0042, 0.06), (0.0036, 0.066), (0, 0.067)], (DESK_U + u, -2.56, 0.7945), tint, rot=(90, 0, 14 - 30 * k), segments=20)
+    let_go(f"pen{k}", [made_since(before)], 0.03, 1)
+seat = {"smooth": smooth, "graphite": graphite, "alloy": alloy, "darkmetal": darkmetal, "rubber": rubber, "led_cool": strip, "safety_orange": orange}
+pilot_seat((DESK_U + 0.06, -1.70, 0), 180 + 24, seat)
+collider(DESK_U - 0.34, -2.1, DESK_U + 0.46, -1.3)
 
 # Hydroponic garden, -V side by the entrance -------------------------------------------
 GARDEN_U = 1.86
@@ -304,6 +314,7 @@ span(SUIT_U - 0.55, 2.842, 0.44, SUIT_U + 0.55, 2.852, 0.45, graphite, bevel=0.0
 collider(SUIT_U - 0.63, 2.83, SUIT_U + 0.63, 3.5)
 helmet = (SUIT_U, 3.12, 1.33)
 cylinder(0.2, 0.05, (SUIT_U, 3.12, 0.985), graphite, bevel=0.01)
+before = set(bpy.data.objects)
 lathe([(0.14, -0.27), (0.165, -0.27), (0.17, -0.24), (0.15, -0.235), (0.155, -0.21), (0.17, -0.2), (0.165, -0.18), (0.14, -0.17)], helmet, alloy, segments=64)
 lathe([(0.168 , -0.245), (0.18, -0.24), (0.18, -0.215), (0.168, -0.21)], helmet, orange, segments=64)
 sphere(0.205, helmet, smooth, scale=(1.0, 1.06, 1.04), segments=64, start=0, end=146)
@@ -316,6 +327,8 @@ for direction in (-1, 1):
     span(SUIT_U + direction * 0.2, 2.98, 1.47, SUIT_U + direction * 0.25, 3.12, 1.52, graphite, bevel=0.012)
     cylinder(0.018, 0.012, (SUIT_U + direction * 0.225, 2.976, 1.495), strip, rot=(90, 0, 0))
 
+let_go("helmet", [made_since(before)], 3.5, 1)
+
 # Moon rock on its pedestal ------------------------------------------------------------------
 rock = (6.45, -2.95)
 lathe([(0.22, 0), (0.22, 0.03), (0.13, 0.08), (0.11, 0.82), (0.19, 0.9), (0.2, 0.94), (0, 0.94)], (*rock, 0), smooth, segments=64)
@@ -324,7 +337,9 @@ lathe([(0.165, 0), (0.165, 0.2), (0.15, 0.27), (0.1, 0.315), (0.0, 0.33)], (*roc
 for k in range(3):
     t = k / 3 * math.tau
     cylinder(0.003, 0.05, (rock[0] + 0.03 * math.cos(t), rock[1] + 0.03 * math.sin(t), 0.965), alloy, segments=8, bevel=0)
+before = set(bpy.data.objects)
 scanned("moon_rock_01", (*rock, 0.985), (0, 0, 30), 1.15, only=["LOD0"])
+let_go("moonrock", [made_since(before)], 0.8, 1)
 collider(rock[0] - 0.24, rock[1] - 0.24, rock[0] + 0.24, rock[1] + 0.24)
 
 # Loose equipment --------------------------------------------------------------------------------
@@ -374,7 +389,14 @@ span(0.31, 0.86, 0.835, 0.32, 2.5, 0.845, warm, bevel=0.002)
 collider(0, 0.78, 0.35, 2.56)
 scanned("potted_plant_04", (0.2, 2.3, 0.9), probe=True)
 for k in range(3):
-    lathe([(0, 0), (0.034, 0), (0.038, 0.004), (0.042, 0.1), (0.039, 0.1), (0.035, 0.008), (0, 0.008)], (0.18 + 0.03 * (k % 2), 1.0 + 0.12 * k, 0.9), (orange, smooth, graphite)[k])
+    let_go(f"cup{k}", [[lathe([(0, 0), (0.034, 0), (0.038, 0.004), (0.042, 0.1), (0.039, 0.1), (0.035, 0.008), (0, 0.008)], (0.18 + 0.03 * (k % 2), 1.0 + 0.12 * k, 0.9), (orange, smooth, graphite)[k])]], 0.12, 1)
+foil = material("ration_foil", (0.72, 0.73, 0.75), 0.24, 1)
+for k in range(3):
+    before = set(bpy.data.objects)
+    place_ = (0.17 + 0.025 * (k % 2), 1.44 + 0.15 * k, 0.917)
+    cushion((0.115, 0.15, 0.036), place_, foil, rot=(0, 0, 12 - 17 * k), puff=0.85, wrinkle=0.007, seed=20 + k)
+    cushion((0.082, 0.07, 0.0385), place_, (orange, smooth, graphite)[k], rot=(0, 0, 12 - 17 * k), puff=0.35, wrinkle=0.002, resolution=14, seed=20 + k)
+    let_go(f"ration{k}", [made_since(before)], 0.1, 1)
 
 
 def decal(name, side, u, z, width, height, proud=0.024):
@@ -416,10 +438,24 @@ sun.matrix_world = sun_direction.to_track_quat("-Z", "Y").to_matrix().to_4x4()
 light("AREA", (DEPTH + 2.6, 0.4, 1.4), 300, (0.62, 0.72, 1.0), 6, group="window", rot=(0, 90, 0), size_y=8)
 light("AREA", (DEPTH + 0.6, 0, 4.6), 60, (0.5, 0.62, 1.0), 4, group="window", rot=(0, 30, 0), size_y=6)
 
+lever = join_leaf(handle, "gravity_lever", handle_pivot)
+flat = lambda p: [round(c, 4) for c in p]
+facts = {
+    "lever": {"pivot": flat(handle_pivot), "grip": flat(handle_grip)},
+    "jar": {"at": [*rock, 0.94], "radius": 0.15, "tall": 0.27},
+    "loose": [{key: [None if p is None else flat(p) for p in value] if key == "knots" else [[flat(p - thing["at"]) for p in hull] for hull in value] if key == "hulls" else flat(value) if key == "at" else value for key, value in thing.items()} for thing in known],
+}
+WORLD.mkdir(parents=True, exist_ok=True)
+(WORLD / "space.facts.json").write_text(json.dumps(facts))
+
+LIGHT = {"DIRECT", "INDIRECT"}
 finish(
     "space",
-    [door],
+    [door, lever, *adrift()],
     root=Matrix.Translation((1.35, -2, 0)),
-    groups=("lamps", "window"),
-    views=[((0.35, 0, 1.62), (8, 0, 1.4)), ((6.9, 0.6, 1.6), (0.2, -0.4, 1.1)), ((3.0, 0.5, 1.6), (5.2, -3.4, 1.0)), ((3.6, -0.8, 1.7), (3.8, 3.4, 0.8))],
+    resolution=4096,
+    groups=("lamps", "window", ("bare", [("lamps", LIGHT, 0.55 / 1.05), ("window", LIGHT)])),
+    absent=("bare", NAME),
+    detail=(("console_|readerglass", 1.5), ("seat_", 2.2), ("safety_orange", 1.3)),
+    views=[((0.35, 0, 1.62), (8, 0, 1.4)), ((6.9, 0.6, 1.6), (0.2, -0.4, 1.1)), ((3.0, 0.5, 1.6), (5.2, -3.4, 1.0)), ((3.6, -0.8, 1.7), (3.8, 3.4, 0.8)), ((4.2, -2.15, 1.5), (4.2, -3.0, 0.92)), ((4.75, -2.25, 1.35), (4.95, -2.96, 0.92)), ((3.55, -2.25, 1.35), (3.35, -2.96, 0.92)), ((5.3, -0.55, 1.45), (4.2, -1.8, 0.65)), ((2.9, -0.8, 1.5), (4.3, -2.2, 0.75)), ((3.75, -2.95, 1.55), (4.28, -1.72, 0.78)), ((3.2, -0.7, 1.62), (4.2, -1.5, 0.9))],
 )

@@ -1,8 +1,12 @@
 import * as THREE from 'three';
+import { HANDHELD } from './handheld.js';
 import { daylight, SUN } from './daylight.js';
 import { CAUSTICS } from './glsl.js';
 import { CAT_SHADOW, catShade } from './kitchen.js';
 import { LANTERN_COUNT, LANTERN_UNIFORMS, MIST, weather } from './jungle.js';
+
+/** How many things can darken what is near them. */
+export const SHADES = HANDHELD ? 12 : 22;
 
 const PARALLAX = /* glsl */ `
 uniform vec3 uBoxMin;
@@ -58,6 +62,9 @@ vec3 baked = lampLight + windowLight;
 #ifdef STORM
   baked += texture2D( uStormMap, bakedUv ).rgb * uFlash * vec3( 1.7, 2.0, 2.5 ) * shade;
 #endif
+#if defined( ADRIFT ) && !defined( LOOSE )
+  if ( uLift > 0.0 ) baked = mix( baked, texture2D( uBareMap, bakedUv ).rgb * uWindow * unshaded( inverseTransformDirection( nonPerturbedNormal, viewMatrix ) ), uLift );
+#endif
 #ifdef LEAF
   baked = max( baked, uLeaf );
 #endif
@@ -66,6 +73,9 @@ vec3 baked = lampLight + windowLight;
   vec3 flat_ = getIBLIrradiance( normalize( vNormal ) * faceDirection );
   float relief = dot( detailed, vec3( 0.333 ) ) / max( dot( flat_, vec3( 0.333 ) ), 1e-3 );
   baked *= clamp( mix( 1.0, relief, 1.6 ), 0.35, 1.8 );
+#endif
+#if defined( ADRIFT ) && defined( LOOSE ) && defined( USE_ENVMAP )
+  baked = mix( baked, getIBLIrradiance( geometryNormal ) / PI, uLift );
 #endif
 irradiance += baked * PI;
 #ifdef DAYLIT
@@ -89,6 +99,27 @@ radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness 
 #ifdef USE_CLEARCOAT
   clearcoatRadiance += getIBLRadiance( geometryViewDir, geometryClearcoatNormal, material.clearcoatRoughness ) * openness;
 #endif
+#ifdef STEEL
+  vec3 mirroredWay = inverseTransformDirection( reflect( - geometryViewDir, geometryNormal ), viewMatrix );
+  radiance = mix( vec3( dot( radiance, vec3( 0.3, 0.6, 0.1 ) ) ), radiance, 0.55 ) * mix( 0.85, 3.4, smoothstep( -0.75, 0.55, mirroredWay.y ) ) * mix( 0.72, 1.25, smoothstep( 0.1, 0.75, abs( mirroredWay.z ) ) );
+  ceilingLamps( geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+#endif
+#endif
+`;
+
+/** The downlights along the hallway, which the picture of it that metal mirrors is too coarse to show. */
+const CEILING_LAMPS = /* glsl */ `
+#ifdef STEEL
+void ceilingLamps(vec3 position, vec3 normal, vec3 eye, vec3 coat, PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+  for (int k = -1; k < 3; k++) {
+    vec3 toward = (k < 2 ? vec3(0.0, LAMPS_UP, 2.0 * (floor(vWorld.z / 2.0 + 0.5) + float(k))) : vec3(0.0, 1.5, vWorld.z + 0.25)) - vWorld;
+    IncidentLight lamp;
+    lamp.color = (k < 2 ? vec3(1.0, 0.88, 0.74) * 13.0 : vec3(1.0, 0.95, 0.88) * 0.9) / max(dot(toward, toward), 0.2);
+    lamp.direction = normalize((viewMatrix * vec4(toward, 0.0)).xyz);
+    lamp.visible = true;
+    RE_Direct(lamp, position, normal, eye, coat, material, reflectedLight);
+  }
+}
 #endif
 `;
 
@@ -129,6 +160,21 @@ for (int k = 0; k < ${LANTERN_COUNT}; k++) {
   mirrored += vec3(1.0, 0.5, 0.2) * uPower[k] * (9.0 * pow(toward, 900.0) + 0.7 * pow(toward, 60.0));
 }
 gl_FragColor.rgb += mirrored * film;
+`;
+
+/** The light that is left where things float or lie close by. */
+const UNDER_THINGS = /* glsl */ `
+uniform sampler2D uBareMap; uniform float uLift; uniform vec4 uShades[${SHADES}];
+float unshaded(vec3 normal) {
+  float light = 1.0;
+  for (int k = 0; k < ${SHADES}; k++) {
+    vec3 toward = uShades[k].xyz - vWorld;
+    float far2 = dot(toward, toward), size2 = uShades[k].w * uShades[k].w;
+    if (far2 > size2 * 30.0 || size2 == 0.0) continue;
+    light *= 1.0 - 0.72 * max(dot(normal, toward) / sqrt(far2), 0.0) * size2 / max(far2, size2) * (1.0 - far2 / (size2 * 30.0));
+  }
+  return light;
+}
 `;
 
 const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
@@ -176,9 +222,11 @@ const VESSELS = {
 };
 
 export class Interior {
-  constructor({ box, probe, lamps, window = null, storm = null, sun = null, dusk = null, tooFine = null, hairline = null, outdoors = false, hearth = false, soft = false, air = null, street = null, flood = null, lampGain = 1, windowGain = 1, sunGain = 1, caustic = false, typical = 0.08, mirror = 1, repeat = 0, leaf = [0.1, 0.1, 0.1] }) {
+  constructor({ box, probe, lamps, window = null, bare = null, storm = null, sun = null, dusk = null, tooFine = null, hairline = null, outdoors = false, hearth = false, soft = false, air = null, street = null, flood = null, lampGain = 1, windowGain = 1, sunGain = 1, caustic = false, typical = 0.08, mirror = 1, repeat = 0, lampsUp = 0, leaf = [0.1, 0.1, 0.1] }) {
     this.lampMap = lamps;
     this.caustic = caustic;
+    this.bare = bare;
+    this.lampsUp = lampsUp;
     this.storm = storm;
     this.sun = sun;
     this.dusk = dusk;
@@ -207,6 +255,7 @@ export class Interior {
       uWindow: { value: windowGain },
       ...(sun && { ...catShade, uSunMap: { value: sun }, uSun: { value: sunGain } }),
       ...(dusk && { ...daylight, uDuskMap: { value: dusk } }),
+      ...(bare && { uBareMap: { value: bare }, uLift: { value: 0 }, uShades: { value: Array.from({ length: SHADES }, () => new THREE.Vector4()) } }),
       uTypical: { value: typical },
       uTime: { value: 0 },
       uMirror: { value: mirror },
@@ -243,9 +292,10 @@ export class Interior {
     if (this.materials.has(material)) return material;
     this.materials.add(material);
     const wet = material.name === 'wetdeck';
+    const steel = this.lampsUp && /^(satin|polished)/.test(material.name);
     const air = this.air?.around.test(material.name) ? this.air : null;
     material.lightMap = this.lampMap;
-    material.defines = { ...material.defines, ...(air?.bare?.test(material.name) && { BARE: '' }), ...(this.caustic && { CAUSTIC: '' }), ...(leaf && { LEAF: '' }), ...(loose && { LOOSE: '' }), ...(this.hearth && { HEARTH: '' }), ...(this.soft && { SOFT: '' }), ...(this.street && { LAMPLIT: '' }), ...(this.storm && { STORM: '' }), ...(this.sun && { SUNLIT: '' }), ...(this.dusk && { DAYLIT: '' }), ...(this.outdoors && { OUTDOORS: '' }), ...(wet && { WET: '' }) };
+    material.defines = { ...material.defines, ...(air?.bare?.test(material.name) && { BARE: '' }), ...(this.caustic && { CAUSTIC: '' }), ...(leaf && { LEAF: '' }), ...(loose && { LOOSE: '' }), ...(steel && { STEEL: '', LAMPS_UP: this.lampsUp.toFixed(2) }), ...(this.bare && { ADRIFT: '' }), ...(this.hearth && { HEARTH: '' }), ...(this.soft && { SOFT: '' }), ...(this.street && { LAMPLIT: '' }), ...(this.storm && { STORM: '' }), ...(this.sun && { SUNLIT: '' }), ...(this.dusk && { DAYLIT: '' }), ...(this.outdoors && { OUTDOORS: '' }), ...(wet && { WET: '' }) };
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.uniforms, this.storm ? { ...weather, uStormMap: { value: this.storm } } : {}, air?.uniforms, this.street?.uniforms, this.flood?.uniforms);
       shader.vertexShader = shader.vertexShader
@@ -254,15 +304,16 @@ export class Interior {
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
-          `#include <common>\n${PARALLAX}\nuniform sampler2D uWindowMap; uniform float uLamps, uWindow, uTypical, uTime, uMirror; uniform vec3 uLeaf;\n${this.sun ? `uniform sampler2D uSunMap; uniform float uSun;\n${CAT_SHADOW}` : ''}\n${this.dusk ? `uniform sampler2D uDuskMap;\n${SUN}` : ''}\n${this.storm ? `uniform sampler2D uStormMap;\n${this.outdoors || wet ? MIST : 'uniform vec3 uFlash;'}` : ''}\n${wet ? `${LANTERN_UNIFORMS}\n${RAINFALL}` : ''}\n${CAUSTICS}\n${air?.code ?? ''}\n${this.street?.code ?? ''}\n${this.flood?.code ?? ''}`,
+          `#include <common>\n${PARALLAX}\nuniform sampler2D uWindowMap; uniform float uLamps, uWindow, uTypical, uTime, uMirror; uniform vec3 uLeaf;\n${this.sun ? `uniform sampler2D uSunMap; uniform float uSun;\n${CAT_SHADOW}` : ''}\n${this.dusk ? `uniform sampler2D uDuskMap;\n${SUN}` : ''}\n${this.storm ? `uniform sampler2D uStormMap;\n${this.outdoors || wet ? MIST : 'uniform vec3 uFlash;'}` : ''}\n${wet ? `${LANTERN_UNIFORMS}\n${RAINFALL}` : ''}\n${CAUSTICS}\n${this.bare ? UNDER_THINGS : ''}\n${air?.code ?? ''}\n${this.street?.code ?? ''}\n${this.flood?.code ?? ''}`,
         )
         .replace('#include <envmap_physical_pars_fragment>', probeChunk)
+        .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${steel ? CEILING_LAMPS : ''}`)
         .replace('#include <lights_fragment_maps>', BAKED_LIGHT.replace('SEEPED', this.flood?.light ?? ''))
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${this.flood?.mirror ?? ''}`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${wet ? WET_BOARDS : ''}${this.flood?.surface ?? ''}`)
         .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${this.outdoors ? 'gl_FragColor.rgb = throughMist(gl_FragColor.rgb, vWorld);' : ''}${this.dusk ? 'gl_FragColor.rgb *= uExposure;' : ''}\n${wet ? WET_SHINE : ''}\n${air?.apply ?? ''}${this.flood?.apply ?? ''}`);
     };
-    material.customProgramCacheKey = () => `interior-${this.caustic}-${leaf}-${loose}-${this.flood?.code.length ?? 0}-${Boolean(this.storm)}-${Boolean(this.sun)}-${Boolean(this.dusk)}-${this.outdoors}-${wet}-${this.hearth}-${this.soft}-${air?.code.length ?? 0}-${Boolean(this.street)}`;
+    material.customProgramCacheKey = () => `interior-${Boolean(steel)}-${Boolean(this.bare)}-${this.caustic}-${leaf}-${loose}-${this.flood?.code.length ?? 0}-${Boolean(this.storm)}-${Boolean(this.sun)}-${Boolean(this.dusk)}-${this.outdoors}-${wet}-${this.hearth}-${this.soft}-${air?.code.length ?? 0}-${Boolean(this.street)}`;
     return material;
   }
 

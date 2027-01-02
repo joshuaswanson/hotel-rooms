@@ -1774,8 +1774,9 @@ export class Audio {
 
   /** One thing carried against another. */
   knock(weight, hard, made) {
-    if (!this.context || this.mix.lighthouse < 0.05) return;
-    const level = (0.15 + 0.85 * hard) * this.mix.lighthouse;
+    const here = Math.max(this.mix.lighthouse, this.mix.space);
+    if (!this.context || here < 0.05) return;
+    const level = (0.15 + 0.85 * hard) * here;
     if (made === 'soft') return this.burst({ frequency: 240, q: 0.7, duration: 0.09, level: 0.16 * level });
     if (made !== 'wood') {
       const pitch = made === 'metal' ? 1500 + 900 * Math.random() : 640 + 200 * Math.random();

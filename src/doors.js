@@ -15,24 +15,20 @@ function innerLeaf(room) {
   return leaf;
 }
 
-const LIGHT_SCALE = 2.1;
-
 function lockLight(node) {
   let light = null;
   node.traverse((part) => (light ??= part.isMesh && part.material.name.startsWith('led_') ? part : null));
-  light.geometry.computeBoundingBox();
-  const middle = light.geometry.boundingBox.getCenter(new THREE.Vector3()).multiply(light.scale);
-  light.position.sub(middle.multiplyScalar(LIGHT_SCALE - 1).applyQuaternion(light.quaternion));
-  light.scale.multiplyScalar(LIGHT_SCALE);
   return light;
 }
 
 const RED = new THREE.Color(1, 0.03, 0.02);
 const GREEN = new THREE.Color(0.05, 1, 0.25);
 
+const HANDLE = { across: 1.286, aside: 0.385, high: 0.985, pressed: 0.72, tried: 0.26 };
+
 class Door {
-  constructor(spec, { leaves, led, audio }) {
-    Object.assign(this, spec, { spec, leaves, led, audio, angle: 0, speed: 0, target: 0, idle: 0, shake: 0, blink: 0 });
+  constructor(spec, { leaves, led, handle, audio }) {
+    Object.assign(this, spec, { spec, leaves, led, handle, audio, held: 0, grip: 0, angle: 0, speed: 0, target: 0, idle: 0, shake: 0, blink: 0 });
     this.collider = { disabled: false };
     this.settle(STILL);
     led.material = Object.assign(led.material.clone(), { clippingPlanes: led.material.clippingPlanes });
@@ -57,6 +53,14 @@ class Door {
     const refusing = this.blink > 0;
     this.led.material.emissive.copy(this.prepared && !refusing ? GREEN : RED);
     this.led.material.emissiveIntensity = this.ledPower * (!refusing ? 1 : Math.sin(this.blink * 28) > 0 ? 4 : 0);
+  }
+
+  /** Somebody has hold of the handle: it goes down and springs back. */
+  press(delta) {
+    this.held = Math.max(0, this.held - delta);
+    const wanted = !this.held ? 0 : this.blink > 0 ? HANDLE.tried * Math.abs(Math.sin(this.blink * 11)) : HANDLE.pressed;
+    this.grip += (wanted - this.grip) * (1 - Math.exp(-delta * (wanted > this.grip ? 17 : 11)));
+    this.handle.rotation.x = this.spec.side * this.grip;
   }
 
   get openness() {
@@ -109,12 +113,13 @@ class Door {
   }
 
   refuse() {
-    this.blink = 0.9;
+    this.blink = this.held = 0.9;
     this.audio.locked(this.where);
   }
 
   open() {
     this.target = OPEN_ANGLE;
+    this.held = 0.55;
     this.idle = 0;
     this.onOpen();
   }
@@ -124,6 +129,7 @@ class Door {
       this.blink = Math.max(0, this.blink - delta);
       this.light();
     }
+    this.press(delta);
     if (!this.room) return;
     const away = Math.hypot(player.x - this.where.x, player.z - this.z);
     this.idle = this.target && away > CLOSE_DISTANCE ? this.idle + delta : 0;
@@ -157,7 +163,10 @@ export class Doors {
     this.list = specs.map((spec) => {
       const leaves = spec.room ? [corridor.getObjectByName(`door_${spec.number}`)] : [];
       const led = lockLight(leaves[0] ?? corridor.getObjectByName(`led_${spec.number}`));
-      return new Door(spec, { leaves: leaves.map((leaf) => hang(leaf, spec)), led, audio });
+      const lever = corridor.getObjectByName(`lever_${spec.number}`), { side, z } = spec;
+      const pivots = leaves.map((leaf) => hang(leaf, spec));
+      const handle = hangFrom(lever, new THREE.Vector3(side * HANDLE.across, HANDLE.high, z - side * HANDLE.aside));
+      return new Door(spec, { leaves: pivots, led, handle, audio });
     });
     for (const door of this.list) {
       door.prepare = prepare;

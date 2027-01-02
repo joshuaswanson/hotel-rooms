@@ -125,6 +125,22 @@ export const WOVEN = {
   place: 'vec3 transformed = (inverse(modelMatrix) * vec4(knotAt + knotOne * aRest.x + knotTwo * aRest.y + knotOut * aRest.z, 1.0)).xyz;',
 };
 
+/** Cloth is bent by its knots in every material it wears. */
+export function weave(cloths, interior) {
+  for (const { pivot, uniforms } of cloths) for (const mesh of meshesOf(pivot)) {
+    const source = mesh.material, material = source.clone();
+    material.defines = { ...source.defines, WOVEN: '' };
+    material.onBeforeCompile = (shader, renderer) => {
+      source.onBeforeCompile(shader, renderer);
+      Object.assign(shader.uniforms, uniforms);
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${WOVEN.head}`).replace('#include <beginnormal_vertex>', `${WOVEN.gather}\n${WOVEN.normal}`).replace('#include <begin_vertex>', WOVEN.place);
+    };
+    material.customProgramCacheKey = () => `${source.customProgramCacheKey()}-woven`;
+    mesh.material = material;
+    interior.materials.add(material);
+  }
+}
+
 const half = THREE.DataUtils.toHalfFloat;
 /** Somewhere to write ordinary numbers that a half-float texture is read from, where the browser has such arrays. */
 const halves = (data) => (typeof Float16Array === 'undefined' ? null : new Float16Array(data.buffer));
@@ -321,24 +337,8 @@ export class Flood {
     this.puff.visible = false;
     this.meshes = [this.surface, this.spray.mesh, this.wrack, this.puff];
     this.prepareShade();
-    this.weave();
+    weave(this.wreck.cloths, interior);
     this.tidy();
-  }
-
-  /** Cloth is bent by its knots in every material it wears. */
-  weave() {
-    for (const { pivot, uniforms } of this.wreck.cloths) for (const mesh of meshesOf(pivot)) {
-      const source = mesh.material, material = source.clone();
-      material.defines = { ...source.defines, WOVEN: '' };
-      material.onBeforeCompile = (shader, renderer) => {
-        source.onBeforeCompile(shader, renderer);
-        Object.assign(shader.uniforms, uniforms);
-        shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${WOVEN.head}`).replace('#include <beginnormal_vertex>', `${WOVEN.gather}\n${WOVEN.normal}`).replace('#include <begin_vertex>', WOVEN.place);
-      };
-      material.customProgramCacheKey = () => `${source.customProgramCacheKey()}-woven`;
-      mesh.material = material;
-      this.interior.materials.add(material);
-    }
   }
 
   prepareShade() {

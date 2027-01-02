@@ -4,7 +4,8 @@ import { hangFrom, meshesOf } from './geometry.js';
 import { WALL_BACK, ROOMS } from './layout.js';
 import { BED, STOVE, turnedAt } from './pool.js';
 
-const STEP = 1 / 60, MOST_STEPS = 3, WALL = 3.22, WELL = 2.36, FOOT = -62, CENTRE = 4, CEILING = 2.99, GRAVITY = 9.81;
+export const STEP = 1 / 60, FULL_WEIGHT = 9.81;
+const MOST_STEPS = 3, WALL = 3.22, WELL = 2.36, FOOT = -62, CENTRE = 4, CEILING = 2.99, GRAVITY = FULL_WEIGHT;
 const FIXED = 0x0001, HEAVY = 0x0002, LIGHT = 0x0004, FEET = 0x0008, groups = (member, meets) => (member << 16) | meets;
 /** Water no deeper than this moves nothing. */
 const SHALLOWS = 0.03;
@@ -28,6 +29,7 @@ export const engine = () => (ready ??= import('@dimforge/rapier3d-compat').then(
   await module.init();
   RAPIER = module;
 }));
+export const physics = () => RAPIER;
 
 /** Walls, floor and everything built in, as the furniture meets them. */
 function building(world, wedged, rock) {
@@ -90,7 +92,7 @@ function beside(pool, x, y, z) {
 }
 
 /** A stiff thing: its parts are convex, and it is pushed about at a few points spread through it. */
-class Solid {
+export class Solid {
   constructor(world, { name, at, hulls, mass, floats }, pivot) {
     Object.assign(this, { name, mass, floats, pivot, home: new THREE.Vector3(...at), quiet: true, last: new THREE.Vector3() });
     const body = this.body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(...at).setAngularDamping(0.6).setLinearDamping(0.05).setCcdEnabled(mass < 3));
@@ -193,7 +195,7 @@ class Solid {
 }
 
 /** Something woven: knots held apart by threads, which the finished cloth is hung on by the graphics card. */
-class Cloth {
+export class Cloth {
   constructor({ name, at, knots, columns, thick, stiff }, pivot) {
     const rows = knots.length / columns, home = new Float32Array(knots.length * 3);
     Object.assign(this, { name, columns, rows, thick, pivot, home, now: null, before: null, threads: [], present: knots.map(Boolean), loose: false, still: 0 });
@@ -257,8 +259,7 @@ class Cloth {
       const { position, normal } = mesh.geometry.attributes, spots = position.count, cell = new Float32Array(spots * 4), rest = new Float32Array(spots * 3), way = new Float32Array(spots * 3), turn = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
       for (let q = 0; q < spots; q++) {
         p.fromBufferAttribute(position, q).applyMatrix4(mesh.matrixWorld), n.fromBufferAttribute(normal, q).applyMatrix3(turn).normalize();
-        let nearest = 0, least = Infinity;
-        for (let k = 0; k < count; k++) if (present[k]) { const far = (home[k * 3] - p.x) ** 2 + (home[k * 3 + 1] - p.y) ** 2 + (home[k * 3 + 2] - p.z) ** 2; if (far < least) least = far, nearest = k; }
+        const nearest = this.nearest(p, mesh.geometry, q);
         const [one, two, out] = frames[nearest];
         p.sub(knot(nearest));
         cell.set([nearest % columns, Math.floor(nearest / columns), 0, 0], q * 4), rest.set([p.dot(one), p.dot(two), p.dot(out)], q * 3), way.set([n.dot(one), n.dot(two), n.dot(out)], q * 3);
@@ -272,6 +273,14 @@ class Cloth {
       mesh.userData.cloth = this;
     }
     this.settleRests(frames);
+  }
+
+  /** The knot that a corner of the mesh at `p` hangs on. */
+  nearest(p) {
+    const { home, present } = this;
+    let nearest = 0, least = Infinity;
+    for (let k = 0; k < present.length; k++) if (present[k]) { const far = (home[k * 3] - p.x) ** 2 + (home[k * 3 + 1] - p.y) ** 2 + (home[k * 3 + 2] - p.z) ** 2; if (far < least) least = far, nearest = k; }
+    return nearest;
   }
 
   /** What is left over once the knots have been blended, so that cloth at rest lies exactly as it was made. */

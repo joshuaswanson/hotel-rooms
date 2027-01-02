@@ -10,6 +10,7 @@ from corridor_door import join_leaf
 from doorsteps import AWAY, LEFT_OUT, housekeeping, set_down
 from elevator import landing, metals
 from guests import GUESTS
+from hotel_lock import ASIDE, hang_lever, lock, strike, viewer
 from kit import *
 from stairwell import fire_exit
 
@@ -81,21 +82,15 @@ def door_leaf(side, y, number):
     outer, back = side * 1.286, side * 1.31
     span(outer, y - 0.455, 0.008, back, y + 0.455, 2.095, wood, bevel=0.002)
     handing = side if number in OPEN_ROOMS else 1
-    lock_y = y + handing * 0.385
-    box((0.018, 0.075, 0.27), (outer - side * 0.009, lock_y, 1.03), nickel, bevel=0.012, segments=4)
-    box((0.012, 0.055, 0.085), (outer - side * 0.021, lock_y, 1.105), black, bevel=0.005, segments=3)
-    cylinder(0.013, 0.05, (outer - side * 0.035, lock_y, 0.985), nickel, rot=(0, 90, 0))
-    tube([(outer - side * 0.058, lock_y + handing * 0.004, 0.985), (outer - side * 0.062, lock_y - handing * 0.03, 0.985), (outer - side * 0.06, lock_y - handing * 0.09, 0.984), (outer - side * 0.054, lock_y - handing * 0.128, 0.982)], 0.0095, nickel)
-    cylinder(0.011, 0.008, (outer - side * 0.004, y, 1.52), brass, rot=(0, 90, 0))
-    cylinder(0.006, 0.01, (outer - side * 0.005, y, 1.52), black, rot=(0, 90, 0))
-    leaf = [o for o in bpy.data.objects if o not in before]
     open_room = number in OPEN_ROOMS
     led = material("led_open" if open_room else "led_locked", (0, 0, 0), 0.4, glow=(0.05, 1, 0.25) if open_room else (1, 0.03, 0.02), power=9)
-    light_dot = box((0.004, 0.02, 0.006), (outer - side * 0.0275, lock_y, 1.13), led, bevel=0.001, name=f"led_{number}")
+    _, light_dot, lever, pivot = lock(outer, side, y + handing * ASIDE, handing, number, led)
+    viewer(outer, side, y)
+    leaf = [o for o in bpy.data.objects if o not in before and o not in lever and (open_room or o is not light_dot)]
+    strike(side, y, handing)
     if open_room:
-        leaf.append(light_dot)
-        hinge_y = y - side * 0.455
-        dynamic.append(join_leaf(leaf, f"door_{number}", (side * WALL_BACK, hinge_y, 0)))
+        door = join_leaf(leaf, f"door_{number}", (side * WALL_BACK, y - side * 0.455, 0))
+        dynamic.extend((door, hang_lever(lever, door, number, pivot)))
     else:
         dynamic.append(light_dot)
         span(side * 1.32, y - 0.5, 0, side * 1.34, y + 0.5, 2.13, dark, bevel=0)
@@ -205,6 +200,6 @@ finish(
     dynamic,
     resolution=4096 if sum(GUESTS.get(n) in LEFT_OUT for _, _, n in DOORS) > 2 else 3072,
     samples=320,
-    detail=(("laundrybag|bootmat", 0.5), ("cartgrey|whiteplastic|wrappedsoap", 1.4), ("rosesilk|jadesilk|navysilk|goldsilk|wetnylon|oiledpaper", 2.0), ("garlicskin", 4.0)),
-    views=[*[((-side * 0.55, y - side * 0.1, 1.5), (side * 0.85, y + side * AWAY.get(GUESTS[n], 1.02), 0.15)) for side, y, n in DOORS if GUESTS.get(n) in LEFT_OUT], ((-0.75, -1.4, 1.6), (0.8, 0.1, 0.6)), ((0.1, 9, 1.65), (0, 0, 1.3)), ((-0.6, -3.6, 1.6), (1.2, -1.9, 1.1)), ((0, 4, 1.6), (0.2, 14, 1.2))],
+    detail=(("laundrybag|bootmat", 0.5), ("satin|readerglass|readerface|polished|gasket", 2.5), ("cartgrey|whiteplastic|wrappedsoap", 1.4), ("rosesilk|jadesilk|navysilk|goldsilk|wetnylon|oiledpaper", 2.0), ("garlicskin", 4.0)),
+    views=[((0.86, 10.13, 1.22), (1.286, 10.33, 1.035)), *[((-side * 0.55, y - side * 0.1, 1.5), (side * 0.85, y + side * AWAY.get(GUESTS[n], 1.02), 0.15)) for side, y, n in DOORS if GUESTS.get(n) in LEFT_OUT], ((-0.75, -1.4, 1.6), (0.8, 0.1, 0.6)), ((0.1, 9, 1.65), (0, 0, 1.3)), ((-0.6, -3.6, 1.6), (1.2, -1.9, 1.1)), ((0, 4, 1.6), (0.2, 14, 1.2))],
 )

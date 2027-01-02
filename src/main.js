@@ -53,7 +53,7 @@ function composeEffects() {
   return composer;
 }
 
-const HALL = { box: CORRIDOR, probe: [0, 1.5, 0], typical: 0.12, mirror: 0.6, repeat: 4, leaf: [0.16, 0.135, 0.105] };
+const HALL = { box: CORRIDOR, probe: [0, 1.5, 0], typical: 0.12, mirror: 0.6, repeat: 4, lampsUp: 2.5, leaf: [0.16, 0.135, 0.105] };
 const FLOORS = [
   { name: 'lobby', light: { ...LOBBY, lampGain: 1.75, typical: 0.12, mirror: 0.8 } },
   { name: 'first', light: HALL, specs: doorsOf(1) },

@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { STAND } from './gravity.js';
 import { ROOMS } from './layout.js';
 
 const REACH = 0.27;
@@ -11,7 +10,7 @@ const facing = (normal, through) => {
   const inward = new THREE.Vector3(...normal).normalize();
   return { inward, offset: inward.dot(new THREE.Vector3(...through)) };
 };
-const HULL = [
+export const HULL = [
   facing([0, 0, 1], [0, 0, 0]),
   facing([0, 0, -1], [0, 0, HEIGHT]),
   facing([-1, 0, 0], [LENGTH - 0.1, 0, 0]),
@@ -24,7 +23,6 @@ const HULL = [
 
 /** What stands about in the cabin: [from, to] in metres in, across and up. */
 const FURNITURE = [
-  [[STAND.inside - STAND.half, STAND.across - STAND.half, 0], [STAND.inside + STAND.half, STAND.across + STAND.half, 1.28]],
   [[-0.4, -3.6, 0], [0.17, -0.49, 3]],
   [[-0.4, 0.49, 0], [0.17, 3.6, 3]],
   [[-0.4, -0.49, 2.13], [0.17, 0.49, 3]],
@@ -37,10 +35,11 @@ const FURNITURE = [
   [[3.1, 2.55, 0], [5.3, 3.5, 0.88]],
   [[2.94, 3.26, 0.4], [5.46, 3.5, 1.74]],
   [[5.44, 2.75, 0], [5.86, 3.5, 0.95]],
-  [[2.93, -3.5, 0], [5.47, -2.44, 0.84]],
-  [[2.93, -3.5, 0], [5.47, -3.0, 1.04]],
+  [[2.93, -3.5, 0], [5.47, -2.44, 0.8]],
+  [[2.93, -3.5, 0], [5.47, -2.9, 1.06]],
   [[2.93, -3.5, 1], [5.47, -3.2, 1.74]],
-  [[3.92, -2.1, 0], [4.68, -1.35, 0.86]],
+  [[3.86, -2.1, 0], [4.72, -1.3, 0.72]],
+  [[3.86, -1.6, 0], [4.42, -1.22, 1.42]],
   [[6.24, -3.16, 0], [6.66, -2.74, 1.28]],
   [[7.38, -3.1, 0], [8.1, 3.1, 0.49]],
   [[7.62, 1.75, 0.4], [8.1, 2.85, 0.88]],
